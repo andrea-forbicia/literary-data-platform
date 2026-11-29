@@ -1,10 +1,8 @@
 # Developer commands. Every target runs tools through uv, so they use the
 # versions pinned in uv.lock. Recipes must be indented with a tab.
 
-# Load settings from .env, if present, and pass them to every recipe as environment
-# variables. The leading "-" means: no error when .env does not exist (as in CI).
--include .env
-export
+# Settings in .env are loaded by the Python entry points (python-dotenv), not by
+# Make: Make would keep quotes in values and let .env override the shell.
 
 .PHONY: setup lint format test gutenberg-catalog
 

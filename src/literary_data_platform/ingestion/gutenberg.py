@@ -24,7 +24,7 @@ from pathlib import Path
 
 import requests
 
-from literary_data_platform.config import MissingSettingError, require_env
+from literary_data_platform.config import MissingSettingError, load_env_file, require_env
 from literary_data_platform.ingestion.download import DownloadError, DownloadResult, download_file
 
 logger = logging.getLogger(__name__)
@@ -133,4 +133,5 @@ if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    load_env_file()
     raise SystemExit(main())

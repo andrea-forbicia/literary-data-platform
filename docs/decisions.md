@@ -297,3 +297,30 @@ not deleted.
     schedules the logical date is the start of the data interval, so even a normal
     weekly run would be refused; check the exact behaviour of the chosen timetable in
     phase 3. `catchup` makes no sense for this DAG.
+
+## D13. Loading `.env`: `python-dotenv` in the Python entry points
+
+- **Status:** accepted (step 1.4, piece 2, after the review of PR #10)
+- **Context:** settings come from environment variables (`DATA_DIR`,
+  `GUTENBERG_MIRROR_URL`, `HTTP_USER_AGENT`), kept in a `.env` file ignored by git.
+  The first version loaded `.env` in the `Makefile` (`-include .env` plus `export`).
+  The review found, and a local check confirmed, three problems: Make keeps quotes in
+  values (`HTTP_USER_AGENT="ua/1"` arrives as `"ua/1"`, and a quoted URL makes
+  `requests` raise `InvalidSchema`, which is not a `DownloadError`); variables in
+  `.env` override the ones already set in the shell; and `python -m ...` never reads
+  `.env`.
+- **Decision:** `python-dotenv` (1.2.4). `config.load_env_file()` finds the nearest
+  `.env` from the current directory upwards and loads it with `override=False`; each
+  command line entry point calls it before reading settings. The `Makefile` no longer
+  includes `.env`.
+- **Alternatives considered:**
+  - *Keep Make and document its limits* ("no quotes, no `$`, `.env` wins over the
+    shell", "`python -m` needs exported variables"). No dependency, but the three
+    problems stay: they are only written down and must be remembered.
+- **Consequences:**
+  - `.env` follows the usual dotenv syntax (quotes removed, `#` comments), and shell
+    variables win: `DATA_DIR=/tmp/x make gutenberg-catalog` uses `/tmp/x`.
+  - `make` and `python -m` behave the same.
+  - Library functions such as `download_catalog` never read `.env`: only entry points
+    do, so an Airflow task passes its settings explicitly.
+  - One more runtime dependency.
