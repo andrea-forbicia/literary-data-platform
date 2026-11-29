@@ -1,7 +1,10 @@
 # Developer commands. Every target runs tools through uv, so they use the
 # versions pinned in uv.lock. Recipes must be indented with a tab.
 
-.PHONY: setup lint format test
+# Settings in .env are loaded by the Python entry points (python-dotenv), not by
+# Make: Make would keep quotes in values and let .env override the shell.
+
+.PHONY: setup lint format test gutenberg-catalog
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -21,3 +24,7 @@ format:
 ## Run the whole pytest suite.
 test:
 	uv run pytest
+
+## Download the Project Gutenberg catalogue into $DATA_DIR/raw/gutenberg/<today>/.
+gutenberg-catalog:
+	uv run python -m literary_data_platform.ingestion.gutenberg

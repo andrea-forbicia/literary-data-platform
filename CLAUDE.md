@@ -102,6 +102,9 @@ Target del `Makefile` (GNU Make, dentro WSL2). Tutti usano `uv run`, quindi le v
 - `make format`: corregge con `ruff check --fix .` e riformatta con `ruff format .`
 - `make test`: esegue tutta la suite pytest
 - Singolo test: `uv run pytest tests/test_file.py::nome_test`
+- `make gutenberg-catalog`: scarica il catalogo CSV di Gutenberg in `$DATA_DIR/raw/gutenberg/<data>/`
+
+I comandi Python caricano `.env` con python-dotenv (le variabili già impostate nella shell vincono), sia con `make` sia con `python -m`: copiare `.env.example` in `.env` prima dei comandi che scaricano dati.
 
 Da aggiungere quando esisteranno i file che servono: `make up` / `make down` (stack Docker Compose, fetta 1 tappa 2) e `make run-pipeline` (pipeline completa).
 
