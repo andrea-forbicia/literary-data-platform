@@ -286,8 +286,12 @@ not deleted.
     existed, and nothing would show it.
 - **Consequences:**
   - Runs on different days of an unchanged catalogue store identical copies (5.6 MB
-    each). Staging recognises them by their SHA-256, which the downloader already
-    computes.
+    each). They can be recognised by their SHA-256. The downloader computes it, but
+    for now only logs it and returns it in `DownloadResult`: nothing is written to
+    disk. Until the snapshot manifest of steps 1.5-1.6 (slice 2) stores it, staging
+    has to hash the files again, which takes milliseconds at this size. Corrected
+    after the review of PR #10, which found that the first wording promised more
+    than the code did.
   - A run on the same day is idempotent: the file exists and is skipped.
   - Re-running an old date whose file exists (for example an Airflow retry) is a
     harmless skip.
