@@ -106,6 +106,17 @@ def test_main_fails_cleanly_when_a_setting_is_missing(mocked, tmp_path, caplog):
     assert len(mocked.calls) == 0
 
 
+def test_main_fails_cleanly_when_data_dir_is_relative(mocked, tmp_path, caplog):
+    settings = env(tmp_path) | {"DATA_DIR": "data"}
+
+    with caplog.at_level(logging.ERROR):
+        exit_code = main([], settings, today_is(SNAPSHOT))
+
+    assert exit_code == 1
+    assert "absolute" in caplog.text
+    assert len(mocked.calls) == 0
+
+
 def test_main_fails_cleanly_when_the_source_is_unavailable(mocked, tmp_path, caplog):
     # The main site's answer during maintenance: retrying would mean waiting 6 hours.
     mocked.get(URL, status=503, headers={"Retry-After": "21600"})

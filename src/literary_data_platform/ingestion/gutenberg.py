@@ -24,7 +24,7 @@ from pathlib import Path
 
 import requests
 
-from literary_data_platform.config import MissingSettingError, load_env_file, require_env
+from literary_data_platform.config import SettingError, load_env_file, require_env, require_path
 from literary_data_platform.ingestion.download import DownloadError, DownloadResult, download_file
 
 logger = logging.getLogger(__name__)
@@ -104,10 +104,10 @@ def main(
     snapshot = args.date or today
 
     try:
-        data_dir = Path(require_env("DATA_DIR", environ))
+        data_dir = require_path("DATA_DIR", environ)
         mirror_url = require_env("GUTENBERG_MIRROR_URL", environ)
         user_agent = require_env("HTTP_USER_AGENT", environ)
-    except MissingSettingError as exc:
+    except SettingError as exc:
         logger.error("%s", exc)
         return 1
 

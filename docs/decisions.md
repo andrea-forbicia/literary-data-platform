@@ -324,3 +324,25 @@ not deleted.
   - Library functions such as `download_catalog` never read `.env`: only entry points
     do, so an Airflow task passes its settings explicitly.
   - One more runtime dependency.
+
+## D14. `DATA_DIR` must be an absolute path
+
+- **Status:** accepted (step 1.4, piece 2, after the review of PR #10)
+- **Context:** `.env.example` had `DATA_DIR=data`. A relative path is resolved against
+  the folder the process starts from: fine with `make` from the repository root, but a
+  command started from another folder, or an Airflow worker, would write the data lake
+  somewhere else without any warning.
+- **Decision:** `config.require_path` accepts only an absolute path. A leading `~` is
+  expanded to the home folder, so `.env.example` can say
+  `DATA_DIR=~/developer/literary-data-platform/data`. A relative path stops the
+  command with a clear error, before any request.
+- **Alternatives considered:**
+  - *Resolve a relative path against the folder of the `.env` file* (the repository
+    root). `DATA_DIR=data` would keep working from any subfolder, but the rule is
+    less obvious, and without a `.env` (a container configured only with environment
+    variables) a relative path would be ambiguous again and need one more rule.
+- **Consequences:**
+  - One rule, the same locally and in containers, where paths are absolute anyway (for
+    example `/opt/airflow/data`).
+  - Whoever clones the repository must check `DATA_DIR` in `.env`; the `~` form works
+    unchanged if the repository is in the same place.

@@ -33,8 +33,16 @@ def load_env_file() -> Path | None:
     return Path(path)
 
 
-class MissingSettingError(Exception):
+class SettingError(Exception):
+    """A setting is missing or has an invalid value."""
+
+
+class MissingSettingError(SettingError):
     """A required environment variable is not set."""
+
+
+class InvalidSettingError(SettingError):
+    """An environment variable is set to a value that cannot be used."""
 
 
 def require_env(name: str, environ: Mapping[str, str] | None = None) -> str:
@@ -49,3 +57,19 @@ def require_env(name: str, environ: Mapping[str, str] | None = None) -> str:
     if not value:
         raise MissingSettingError(f"{name} is not set: copy .env.example to .env and fill it in")
     return value
+
+
+def require_path(name: str, environ: Mapping[str, str] | None = None) -> Path:
+    """Value of the environment variable ``name`` as an absolute path.
+
+    A leading ``~`` is expanded to the home folder. A relative path is an error
+    (decision D14): it would be resolved against the folder the process starts from,
+    so a command started elsewhere, or an Airflow worker, would silently write to
+    another place.
+    """
+    path = Path(require_env(name, environ)).expanduser()
+    if not path.is_absolute():
+        raise InvalidSettingError(
+            f"{name} must be an absolute path (or start with ~), got {str(path)!r}"
+        )
+    return path
