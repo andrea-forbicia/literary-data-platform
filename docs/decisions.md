@@ -270,18 +270,30 @@ not deleted.
   final path already exists. The date in the path therefore decides when a new copy is
   downloaded. The mirror sends `Last-Modified` (2026-11-08 for the catalogue
   downloaded on 2026-11-27).
-- **Decision:** the date of the download (UTC), or the date passed explicitly on the
-  command line. This is ingestion-time partitioning.
+- **Decision:** the date of the download, in UTC. This is ingestion-time partitioning.
+  Because the mirror only serves the current catalogue, the snapshot date must be
+  today: another date is refused with an error, unless its file is already stored, in
+  which case the run is a skip. Added after the review of PR #10 (2026-11-29), which
+  found that `--date 2026-11-01` stored today's file under a date it never had.
 - **Alternatives considered:**
   - *The source date from `Last-Modified`.* The path would identify the version of the
     catalogue, and a run on another day would find the file and download nothing. But
     it needs an extra `HEAD` request, depends on a header that a mirror may not send or
     may send differently, and does not match the logical date of an Airflow run, which
     makes backfills by date harder to reason about.
+  - *Accept any date on the command line and only document the limit.* No extra code,
+    but one backfill started by mistake fills the raw layer with snapshots that never
+    existed, and nothing would show it.
 - **Consequences:**
   - Runs on different days of an unchanged catalogue store identical copies (5.6 MB
     each). Staging recognises them by their SHA-256, which the downloader already
     computes.
   - A run on the same day is idempotent: the file exists and is skipped.
-  - The date can be passed explicitly, which is what an Airflow DAG will do with its
-    logical date in phase 3.
+  - Re-running an old date whose file exists (for example an Airflow retry) is a
+    harmless skip.
+  - Project Gutenberg keeps no history of its catalogue, so past snapshots cannot be
+    backfilled: the code refuses instead of inventing them.
+  - The phase 3 DAG must pass the real date of the run, not its logical date. With many
+    schedules the logical date is the start of the data interval, so even a normal
+    weekly run would be refused; check the exact behaviour of the chosen timetable in
+    phase 3. `catchup` makes no sense for this DAG.
