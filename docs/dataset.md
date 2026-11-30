@@ -1,43 +1,43 @@
 # Dataset
 
-Fonti di dati del progetto. Da leggere quando si lavora su ingestione, trasformazione o indicizzazione.
+Data sources of the project. Read this when working on ingestion, transformation or indexing.
 
-| Fonte | Contenuto | Formato | Aggiornamento | Licenza |
+| Source | Content | Format | Updates | Licence |
 | --- | --- | --- | --- | --- |
-| Open Library (Internet Archive) | Autori (~15 M), opere (~41 M), edizioni (~56 M), valutazioni (~1 M), reading log (~12 M) | Dump compressi in gzip. Autori, opere ed edizioni: TSV a cinque colonne (tipo, chiave, revisione, data di ultima modifica, record JSON), con il JSON nell'ultima colonna | Mensile | CC0 (pubblico dominio) |
-| Project Gutenberg | Oltre 75.000 ebook di pubblico dominio: catalogo e testi completi | Catalogo CSV (settimanale), metadati RDF (giornalieri), testi `.txt` da mirror | Settimanale / giornaliero | Testi di pubblico dominio; rispettare le condizioni d'uso di Project Gutenberg |
+| Open Library (Internet Archive) | Authors (~15 M), works (~41 M), editions (~56 M), ratings (~1 M), reading log (~12 M) | Gzip-compressed dumps. Authors, works and editions: five-column TSV (type, key, revision, last modified date, JSON record), with the JSON in the last column | Monthly | CC0 (public domain) |
+| Project Gutenberg | Over 75,000 public domain ebooks: catalogue and full texts | CSV catalogue (weekly), RDF metadata (daily), `.txt` texts from mirrors | Weekly / daily (to be verified on *Offline Catalogs*) | Public domain texts; follow the Project Gutenberg terms of use |
 
-I numeri sono indicativi (snapshot 2026): misurare e annotare i valori reali in `docs/metrics.md`.
+The numbers are indicative (2026 snapshot): measure the real values and record them in `docs/metrics.md`.
 
-**Da verificare sulla documentazione delle fonti (passo 1.1)**
-- Formato dei dump: TSV a cinque colonne, non "un record JSON per riga". Verificare anche il formato dei dump di valutazioni e reading log, che è diverso.
-- Valutazioni e reading log: dovrebbero avere solo la data, senza l'ora. In quel caso un replay "in ordine temporale" è poco realistico: lo streaming va dichiarato nel README come simulazione, oppure tagliato.
-- Dimensioni: il solo dump delle edizioni dovrebbe superare la soglia di 5 GB che richiede conferma (vedi `CLAUDE.md`).
+**To be verified in the source documentation (step 1.1)**
+- Dump format: five-column TSV, not "one JSON record per line". Also check the format of the ratings and reading log dumps, which is different.
+- Ratings and reading log: they should have only the date, without the time. In that case a replay "in time order" is not very realistic: the streaming must be declared a simulation in the README, or cut.
+- Sizes: the editions dump alone should exceed the 5 GB threshold that requires confirmation (see `CLAUDE.md`).
 
-**Catalogo di Project Gutenberg (verificato il 2026-11-27)**
-- Il sito `www.gutenberg.org` è in manutenzione almeno dal 2026-11-17: ogni pagina risponde `503` con `Retry-After` (3600 il 2026-11-17, 21600 il 2026-11-27). Le pagine *Offline Catalogs* e *Robot Access Policy* non sono ancora state lette: vanno lette prima di lanciare il download vero.
-- Il mirror PGLAF risponde: `https://gutenberg.pglaf.org/cache/epub/feeds/`. Contiene `pg_catalog.csv.gz` (5.602.458 byte, `Last-Modified` 2026-11-08), `pg_catalog.csv` (21 MB), `rdf-files.tar.bz2` (127 MB, 2026-11-15), i file MARC e `txt-files.tar.zip` (11 GB). Supporta le richieste parziali (`Accept-Ranges: bytes`) e restituisce un `ETag`.
-- Nella fetta 1 si usa solo il CSV (D11).
-- Colonne del CSV: `Text#`, `Type`, `Issued`, `Title`, `Language`, `Authors`, `Subjects`, `LoCC`, `Bookshelves`.
-- Particolarità viste nelle prime righe:
-  - alcuni campi tra virgolette contengono un a capo (il titolo del libro 2 è su due righe), quindi il file va letto con un parser CSV e mai riga per riga;
-  - `Authors`, `Subjects`, `LoCC` e `Bookshelves` contengono più valori separati da `"; "`;
-  - l'autore è testo libero con le date di vita (`"Jefferson, Thomas, 1743-1826"`);
-  - `Issued` è la data di ingresso in Project Gutenberg (1971-12-01 per il libro 1), non l'anno di pubblicazione.
+**Project Gutenberg catalogue (checked on 2026-11-27)**
+- The `www.gutenberg.org` site has been under maintenance since at least 2026-11-17: every page answers `503` with `Retry-After` (3600 on 2026-11-17, 21600 on 2026-11-27). The *Offline Catalogs* and *Robot Access Policy* pages have not been read yet: read them before running the real download.
+- The PGLAF mirror answers: `https://gutenberg.pglaf.org/cache/epub/feeds/`. It holds `pg_catalog.csv.gz` (5,602,458 bytes, `Last-Modified` 2026-11-08), `pg_catalog.csv` (21 MB), `rdf-files.tar.bz2` (127 MB, 2026-11-15), the MARC files and `txt-files.tar.zip` (11 GB). It supports range requests (`Accept-Ranges: bytes`) and returns an `ETag`.
+- Slice 1 uses only the CSV (D11).
+- CSV columns: `Text#`, `Type`, `Issued`, `Title`, `Language`, `Authors`, `Subjects`, `LoCC`, `Bookshelves`.
+- Peculiarities seen in the first rows:
+  - some quoted fields contain a line break (the title of book 2 spans two lines), so the file must be read with a CSV parser, never line by line;
+  - `Authors`, `Subjects`, `LoCC` and `Bookshelves` hold several values separated by `"; "`;
+  - the author is free text with life dates (`"Jefferson, Thomas, 1743-1826"`);
+  - `Issued` is the date the book entered Project Gutenberg (1971-12-01 for book 1), not its publication year.
 
-**Conseguenze per la trasformazione**
-- Un file `.gz` non è divisibile: Spark lo legge in una sola partizione. Subito dopo la lettura servono una ripartizione esplicita e la conversione in Parquet.
+**Consequences for the transformation**
+- A `.gz` file is not splittable: Spark reads it in a single partition. Right after reading, an explicit repartition and the conversion to Parquet are needed.
 
-**Uso nel progetto**
-- **Project Gutenberg:** testi completi per il RAG e metadati per collegare i libri al catalogo di Open Library. È la prima fonte (fetta 1).
-- **Open Library:** dati tabellari per il catalogo (autori, opere, edizioni) e per analisi su valutazioni e letture (fetta 2). Il reading log e le valutazioni possono alimentare uno streaming simulato, solo se resta tempo dopo la fetta 4.
-- **Collegamento tra le fonti:** associare ogni libro di Gutenberg all'opera corrispondente in Open Library per titolo e autore (entity resolution con matching approssimato, fetta 3). È la parte più impegnativa e la più interessante da raccontare. Va misurata con due numeri:
-  - **Precisione:** quanti abbinamenti trovati sono giusti (controllo a mano di un campione).
-  - **Recall:** quanti libri di Gutenberg restano senza abbinamento, pur avendo un'opera corrispondente in Open Library.
-  - Serve anche una regola per quando un libro corrisponde a più opere, perché Open Library contiene molti duplicati.
+**Use in the project**
+- **Project Gutenberg:** full texts for the RAG, and metadata to link the books to the Open Library catalogue. It is the first source (slice 1).
+- **Open Library:** tabular data for the catalogue (authors, works, editions) and for analyses of ratings and reading (slice 2). The reading log and the ratings can feed a simulated stream, only if there is time left after slice 4.
+- **Linking the sources:** match each Gutenberg book to the corresponding Open Library work by title and author (entity resolution with approximate matching, slice 3). It is the most demanding part and the most interesting one to talk about. It must be measured with two numbers:
+  - **Precision:** the share of the matches found that are correct (checked by hand on a sample).
+  - **Recall:** the share of the Gutenberg books that have a corresponding work in Open Library and were actually matched. The books left without a match, although their work exists, are what recall misses.
+  - A rule is also needed for when a book matches several works, because Open Library contains many duplicates.
 
-**Strategia di sottoinsieme**
-1. Fetta 1: solo Gutenberg, il catalogo e circa 20 testi.
-2. Fetta 2: autori e opere di Open Library, filtrati per lingua o genere.
-3. Poi: edizioni, valutazioni e reading log, e qualche centinaio di libri di Gutenberg.
-4. Infine: volume maggiore tramite backfill, solo se il PC lo regge (vedi il budget di risorse nel `CLAUDE.md`).
+**Subset strategy**
+1. Slice 1: only Gutenberg, the catalogue and about 20 texts.
+2. Slice 2: Open Library authors and works, filtered by language or genre.
+3. Then: editions, ratings and reading log, and a few hundred Gutenberg books.
+4. Finally: a larger volume through backfills, only if the PC can handle it (see the resource budget in `CLAUDE.md`).
