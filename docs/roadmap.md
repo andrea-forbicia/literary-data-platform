@@ -49,9 +49,9 @@ This phase has no Spark, Airflow, object storage or Open Library: the scripts ar
 - [x] 1.1 Document the source: Project Gutenberg terms of use, mirrors, catalogue columns and update frequencies (`docs/dataset.md`).
 - [x] 1.2 Download the CSV catalogue from a mirror, stored as it arrives in `raw/gutenberg/<snapshot date>/` (D11, D12).
 - [x] 1.3 Download the texts of the D2 books from a mirror (ebook IDs in D2 and D15).
-- [ ] 1.4 Gutenberg staging with plain Python:
+- [x] 1.4 Gutenberg staging with plain Python:
   - [x] 1.4.1 Clean the catalogue (authors, languages, subjects).
-  - [ ] 1.4.2 Separate the text of the book from the Project Gutenberg header and footer.
+  - [x] 1.4.2 Separate the text of the book from the Project Gutenberg header and footer.
 - [ ] 1.5 PostgreSQL with pgvector in Docker Compose, with the `make up` and `make down` targets.
 - [ ] 1.6 Load catalogue and texts into PostgreSQL and write an SQL query on the catalogue with a real result.
 - [ ] 1.7 Choose the local LLM and the embedding model (D3).

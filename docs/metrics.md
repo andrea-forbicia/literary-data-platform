@@ -77,3 +77,27 @@ Staging of the 2026-12-08 catalogue snapshot, run on 2026-12-08 with
 | `book_subjects` rows | 186,598 |
 | `book_bookshelves` rows | 206,269 |
 | Books with a subtitle (second line of `Title`) | 10,913 |
+
+## Project Gutenberg texts staging
+
+Staging of the 21 texts of the 2026-12-08 snapshot, run on 2026-12-08 with
+`python -m literary_data_platform.transform.gutenberg_texts` (step 1.4.2, D21). Output
+`staging/gutenberg/2026-12-08/texts.parquet`. Time and memory measured with
+`/usr/bin/time -v`; counts made with pandas on the Parquet file.
+
+| Measure | Value |
+| --- | --- |
+| Wall-clock time | 1.2 s |
+| Peak memory (maximum resident set size) | 234 MB |
+| Size of `texts.parquet` | 7.0 MB |
+| Books staged | 21 of 21 |
+| Characters kept | 11,734,726 |
+| Characters removed before START (marker line included) | 4,303 |
+| Characters removed from END onwards (licence included) | 93,802 |
+| Files with a header and licence outside the markers (older generation) | 5 (1837, 4313, 5230, 8602, 8954) |
+| Files with only the markers (recent generation) | 16 |
+| Files with a BOM | 5 |
+| Files with CRLF line endings | 9 |
+| Staged texts with a CR, a BOM or a replacement character (U+FFFD) | 0 |
+| Staged texts that still start with a "Produced by" credit line | 3 |
+| Staged texts that still contain an "End of Project Gutenberg's ..." line before END | 4 |
