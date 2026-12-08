@@ -65,7 +65,7 @@ This is a roadmap question to answer in full:
 
 ### Two runs at the same time (D10)
 
-Both would write into the same `.part` and mix their bytes (reproduced in the review). Each download holds an exclusive `fcntl.flock` on `<name>.lock`. The second run waits, then sees the final file and skips it. The kernel releases a `flock` when the process dies, so there are no stale locks. The `.lock` files are never deleted: deleting one would let a third run lock a new file with the same name while the second still waits on the old one.
+Both would write into the same `.part` and mix their bytes (reproduced in the review). Each download holds an exclusive `fcntl.flock` on `<name>.lock`. The second run waits, then sees the final file and skips it. The kernel releases a `flock` when the process dies, so there are no stale locks. The `.lock` files are never deleted: deleting one would let a third run lock a new file with the same name while the second still waits on the old one. The cost: `raw/` holds empty `.lock` files, also for names tried and not found (`8954-0.txt.lock`), so readers ask for files by name or read `*.txt`. Moving them to a separate folder was rejected in the code review: phase 2 moves to S3 object storage, where `flock` does not exist (D10 update).
 
 ### Politeness
 

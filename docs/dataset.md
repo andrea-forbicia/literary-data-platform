@@ -38,6 +38,7 @@ The numbers are indicative (2026 snapshot): measure the real values and record t
 - File names: `<id>-0.txt` for 19 of the 21 books, `<id>-8.txt` for 8602 and 8954 (8602 also has `8602.txt`).
 - Encoding, checked on the bytes: every `-0.txt` is valid UTF-8; the two `-8.txt` files are not. In 8954 the byte `0x97` appears: in Latin-1 it is an invisible control character, in Windows-1252 it is the em dash `—`. So the `-8` files must be decoded as Windows-1252, not as Latin-1: with Latin-1 the dashes would silently become control characters. To confirm in staging (step 1.4).
 - Other differences between files: 5 start with a UTF-8 byte order mark (BOM), 9 use Windows line endings (CRLF). All 21 have the `*** START` and `*** END` markers that delimit the book (step 1.4.2).
+- Files that are not data: next to every text, and next to the catalogue, the downloader leaves an empty `<name>.lock` (D10). It is created before the request, so a name tried and not found has one too: `8602-0.txt.lock` and `8954-0.txt.lock` exist although the mirror answered 404 for those names. They are kept on purpose and must not be deleted while a download may run. Readers of `raw/` ask for a file by its name or read `*.txt` (tested), never every file of a folder.
 
 **Consequences for the transformation**
 - A `.gz` file is not splittable: Spark reads it in a single partition. Right after reading, an explicit repartition and the conversion to Parquet are needed.

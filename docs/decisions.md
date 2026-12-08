@@ -274,6 +274,14 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - An empty `.lock` file stays next to each downloaded file. Deleting it would let a
     third run lock a new file with the same name while a second one still waits on
     the old one, and two downloads would run at once again.
+- **Update (2026-12-08), lock files in `raw/` (phase 1 code review):** kept next to
+  the data and documented in `docs/dataset.md`, including the locks of names tried and
+  not found (`8954-0.txt.lock`, the mirror answered 404).
+  - *Alternative considered:* move them to `$DATA_DIR/.locks/`, mirroring the path of
+    each file, so that `raw/` holds only source data. Rejected for now: the downloader,
+    already reviewed and merged, would need a lock folder passed by every caller, for
+    a cosmetic gain; and phase 2 moves the data lake to object storage with an S3 API,
+    where `flock` does not exist, so concurrent downloads will be designed again there.
   - The same review added `fsync` before the rename, so that after a power cut a file
     with its final name is still a whole file.
 
