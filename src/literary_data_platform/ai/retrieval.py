@@ -14,7 +14,11 @@ iterative index scan, which keeps searching the graph until k rows pass the filt
 
 Two traps found in step 1.8.4 are avoided here: the strategy is written into the SQL as
 a literal, so even a prepared, generic plan can use the partial index of that
-strategy; and the ``SET LOCAL`` settings live in their own transaction block.
+strategy; and the ``SET LOCAL`` settings are made inside ``connection.transaction()``.
+On a connection with no open transaction that block is a top-level transaction, and
+the settings end with it. Inside a transaction the caller already opened, it is only a
+savepoint, and the settings last until the caller's transaction ends: harmless here,
+because every call sets the same two settings again before its query.
 """
 
 from __future__ import annotations
