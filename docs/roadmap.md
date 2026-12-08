@@ -1,318 +1,318 @@
 # Roadmap
 
-Leggere solo i passaggi della fase in corso (indicata in `docs/status.md`).
+Read only the steps of the current phase (given in `docs/status.md`).
 
-Legenda: `[ ]` da fare, `[x]` fatto. Ogni fase termina con un risultato verificabile e si chiude solo quando entrambe le checklist ("Costruire" e "Capire e saper spiegare") sono complete.
+Legend: `[ ]` to do, `[x]` done. Every phase ends with a verifiable result and is closed only when both checklists ("Build" and "Understand and explain") are complete.
 
-Priorità: **[MVP]** va fatto per primo e basta per avere un progetto presentabile; **[Completo]** rende il progetto solido; **[Opzionale]** solo se resta tempo.
+Priority: **[MVP]** comes first and is enough for a presentable project; **[Complete]** makes the project solid; **[Optional]** only if time allows.
 
-## Ordine di lavoro
+## Working order
 
-Le fasi sono numerate nell'ordine in cui si affrontano: prima una versione sottile ma completa dall'inizio alla fine (fase 1), poi uno strumento nuovo per volta. Le fasi 7 e 8 si fanno solo se resta tempo.
+The phases are numbered in the order they are tackled: first a thin but complete end-to-end version (phase 1), then one new tool at a time. Phases 7 and 8 are done only if time allows.
 
-Ogni fase si sviluppa in un proprio branch, con un commit per ogni passaggio, e si chiude con una pull request rivista da fabdendev (dettagli nel `CLAUDE.md`).
+Each phase is developed on its own branch, with one commit per step, and ends with a pull request reviewed by fabdendev (details in `CLAUDE.md`).
 
-**Tempi.** Alla fine della fase 1 usare la sua durata per mettere una data alle fasi successive. Una scadenza serve, ma deve essere realistica.
+**Timing.** At the end of phase 1, use its duration to set a date for the following phases. A deadline helps, but it must be realistic.
 
-**Tagliare senza sensi di colpa.** Un progetto piccolo e finito vale più di uno grande a metà.
+**Cut without guilt.** A small, finished project is worth more than a big one left half done.
 
-## Fase 0 - Preparazione [MVP]
-Risultato: repository ordinato con CI verde dal primo commit e decisioni iniziali scritte.
+## Phase 0 - Preparation [MVP]
+Result: a tidy repository with green CI from the first commit and the initial decisions written down.
 
-**Costruire**
-- [x] 0.1 Creare il repository GitHub con README, licenza (per esempio MIT) e `.gitignore` per Python.
-- [x] 0.2 Creare la struttura delle cartelle descritta nel `CLAUDE.md`.
-- [x] 0.3 Preparare l'ambiente locale: Python 3.11 o superiore, ambiente gestito con uv, Docker.
-- [x] 0.4 Configurare pre-commit con ruff (`ruff check` e `ruff format`).
-- [x] 0.5 Creare il `Makefile` con i target minimi elencati nel `CLAUDE.md`.
-- [x] 0.6 Prima GitHub Action che esegue lint e pytest (anche con un test vuoto).
-- [x] 0.7 Decisioni iniziali, da annotare in `docs/decisions.md`:
-  - [x] 0.7.1 Sottoinsieme di partenza: lingua, generi o periodo da considerare.
-  - [x] 0.7.2 Libri di Gutenberg da usare per il RAG (prima selezione, circa 20).
-  - [x] 0.7.3 LLM locale e modello di embeddings: spostata nella fase 1 (passaggio 1.7, vedi D3).
-  - [x] 0.7.4 Nome del repository.
-  - [x] 0.7.5 Strumenti della fase 1: ruff, uv, PostgreSQL con pgvector, con il confronto con le alternative.
+**Build**
+- [x] 0.1 Create the GitHub repository with README, licence (for example MIT) and a Python `.gitignore`.
+- [x] 0.2 Create the folder structure described in `CLAUDE.md`.
+- [x] 0.3 Prepare the local environment: Python 3.11 or later, environment managed with uv, Docker.
+- [x] 0.4 Configure pre-commit with ruff (`ruff check` and `ruff format`).
+- [x] 0.5 Create the `Makefile` with the minimum targets listed in `CLAUDE.md`.
+- [x] 0.6 First GitHub Action running lint and pytest (even with an empty test).
+- [x] 0.7 Initial decisions, recorded in `docs/decisions.md`:
+  - [x] 0.7.1 Starting subset: language, genres or period to consider.
+  - [x] 0.7.2 Gutenberg books to use for the RAG (first selection, about 20).
+  - [x] 0.7.3 Local LLM and embedding model: moved to phase 1 (step 1.7, see D3).
+  - [x] 0.7.4 Repository name.
+  - [x] 0.7.5 Phase 1 tools: ruff, uv, PostgreSQL with pgvector, compared with the alternatives.
 
-**Capire e saper spiegare**
-- [x] Cos'è un container e perché Docker rende il progetto riproducibile.
-- [x] Cos'è la CI e cosa controlla la mia GitHub Action.
-- [x] Perché uso branch, pull request e commit piccoli anche lavorando da solo.
-- [x] Perché ho scelto Open Library e Gutenberg, e cosa rende interessante combinarli.
-- [x] Nota `docs/learning/fase-0.md` scritta.
+**Understand and explain**
+- [x] What a container is and why Docker makes the project reproducible.
+- [x] What CI is and what my GitHub Action checks.
+- [x] Why I use branches, pull requests and small commits even when working alone.
+- [x] Why I chose Open Library and Gutenberg, and what makes combining them interesting.
+- [x] Note `docs/learning/phase-0.md` written.
 
-## Fase 1 - Gutenberg dall'inizio alla fine [MVP]
-Risultato: catalogo e testi dei libri di D2 puliti e caricati in PostgreSQL con pgvector, una query SQL sul catalogo e un RAG minimo che risponde citando il libro.
+## Phase 1 - Gutenberg end to end [MVP]
+Result: catalogue and texts of the D2 books cleaned and loaded into PostgreSQL with pgvector, one SQL query on the catalogue and a minimal RAG that answers citing the book.
 
-In questa fase non ci sono Spark, Airflow, object storage né Open Library: gli script si lanciano a mano.
+This phase has no Spark, Airflow, object storage or Open Library: the scripts are run by hand.
 
-**Costruire**
-- [x] 1.1 Documentare la fonte: regole d'uso di Project Gutenberg, mirror, colonne e frequenze di aggiornamento del catalogo (`docs/dataset.md`).
-- [x] 1.2 Download del catalogo CSV da un mirror, salvato così com'è in `raw/gutenberg/<data dello snapshot>/` (D11, D12).
-- [x] 1.3 Download dei testi dei libri di D2 da un mirror (ebook ID in D2 e D15).
-- [ ] 1.4 Staging di Gutenberg con Python semplice:
-  - [ ] 1.4.1 Pulire il catalogo (autori, lingue, soggetti).
-  - [ ] 1.4.2 Separare il testo del libro da intestazione e piè di pagina di Project Gutenberg.
-- [ ] 1.5 PostgreSQL con pgvector in Docker Compose, con i target `make up` e `make down`.
-- [ ] 1.6 Caricare catalogo e testi in PostgreSQL e scrivere una query SQL sul catalogo con un risultato vero.
-- [ ] 1.7 Scegliere l'LLM locale e il modello di embeddings (D3).
-- [ ] 1.8 RAG minimo:
-  - [ ] 1.8.1 Decidere cosa indicizzare: testi dei libri di Gutenberg, con autore, titolo e capitolo come metadati.
-  - [ ] 1.8.2 Chunking: dividere i testi in frammenti, provando almeno due strategie (per esempio lunghezza fissa e per paragrafo o capitolo).
-  - [ ] 1.8.3 Generare gli embeddings con sentence-transformers.
-  - [ ] 1.8.4 Salvarli in PostgreSQL con pgvector, insieme ai metadati.
-  - [ ] 1.8.5 Retrieval dei frammenti più simili alla domanda, con filtri sui metadati (autore, lingua, libro).
-  - [ ] 1.8.6 Prompt per l'LLM locale che usa solo i frammenti recuperati e cita libro e capitolo.
-- [ ] 1.9 Test con pytest su download, pulizia e caricamento.
+**Build**
+- [x] 1.1 Document the source: Project Gutenberg terms of use, mirrors, catalogue columns and update frequencies (`docs/dataset.md`).
+- [x] 1.2 Download the CSV catalogue from a mirror, stored as it arrives in `raw/gutenberg/<snapshot date>/` (D11, D12).
+- [x] 1.3 Download the texts of the D2 books from a mirror (ebook IDs in D2 and D15).
+- [ ] 1.4 Gutenberg staging with plain Python:
+  - [ ] 1.4.1 Clean the catalogue (authors, languages, subjects).
+  - [ ] 1.4.2 Separate the text of the book from the Project Gutenberg header and footer.
+- [ ] 1.5 PostgreSQL with pgvector in Docker Compose, with the `make up` and `make down` targets.
+- [ ] 1.6 Load catalogue and texts into PostgreSQL and write an SQL query on the catalogue with a real result.
+- [ ] 1.7 Choose the local LLM and the embedding model (D3).
+- [ ] 1.8 Minimal RAG:
+  - [ ] 1.8.1 Decide what to index: texts of the Gutenberg books, with author, title and chapter as metadata.
+  - [ ] 1.8.2 Chunking: split the texts into chunks, trying at least two strategies (for example fixed length and by paragraph or chapter).
+  - [ ] 1.8.3 Generate the embeddings with sentence-transformers.
+  - [ ] 1.8.4 Store them in PostgreSQL with pgvector, together with the metadata.
+  - [ ] 1.8.5 Retrieve the chunks most similar to the question, with metadata filters (author, language, book).
+  - [ ] 1.8.6 Prompt for the local LLM that uses only the retrieved chunks and cites book and chapter.
+- [ ] 1.9 Tests with pytest on download, cleaning and loading.
 
-**Capire e saper spiegare**
-- [ ] Perché salvo i dati grezzi senza modificarli.
-- [ ] Cos'è l'idempotenza e come la garantisco nell'ingestione.
-- [ ] Rispondere a: "Cosa succede se il download si interrompe a metà?"
-- [ ] Cos'è un embedding e cosa misura la similarità del coseno.
-- [ ] Come funziona il RAG passo per passo, e perché si usa invece del fine-tuning.
-- [ ] Pro e contro delle strategie di chunking che ho provato.
-- [ ] Cosa sono le allucinazioni e come le riduco (grounding, citazioni, risposta "non lo so").
-- [ ] Nota `docs/learning/fase-1.md` scritta.
+**Understand and explain**
+- [ ] Why I store the raw data without changing it.
+- [ ] What idempotence is and how I guarantee it in the ingestion.
+- [ ] Answer: "What happens if the download stops halfway?"
+- [ ] What an embedding is and what cosine similarity measures.
+- [ ] How RAG works step by step, and why it is used instead of fine-tuning.
+- [ ] Pros and cons of the chunking strategies I tried.
+- [ ] What hallucinations are and how I reduce them (grounding, citations, "I don't know" answers).
+- [ ] Note `docs/learning/phase-1.md` written.
 
-## Fase 2 - Open Library, Spark e data lake [MVP]
-Risultato: i dump di Open Library arrivano nel data lake, Spark li porta in tabelle pulite in Parquet e il livello curated è caricato in PostgreSQL.
+## Phase 2 - Open Library, Spark and data lake [MVP]
+Result: the Open Library dumps reach the data lake, Spark turns them into clean Parquet tables, and the curated layer is loaded into PostgreSQL.
 
-**Costruire**
-- [ ] 2.1 Documentare Open Library: schema dei dump, licenza, frequenza di aggiornamento, regole d'uso. Verificare i punti aperti di `docs/dataset.md`: formato TSV dei dump, presenza dell'ora in valutazioni e reading log, dimensione del dump delle edizioni.
-- [ ] 2.2 Avviare l'object storage con API S3 (SeaweedFS o Garage, da decidere) con Docker Compose e creare il bucket del data lake.
-- [ ] 2.3 Download dei dump di Open Library (autori e opere per primi, poi edizioni, valutazioni, reading log):
-  - [ ] 2.3.1 Download in streaming dei file grandi, senza caricarli tutti in memoria.
-  - [ ] 2.3.2 Retry, logging e verifica dell'integrità del file.
-  - [ ] 2.3.3 Ripresa del download se si interrompe a metà.
-- [ ] 2.4 Salvare tutto in `raw/` così com'è, partizionato per fonte e data dello snapshot (per esempio `raw/openlibrary/2026-11/`, `raw/gutenberg/2026-12-08/`), con un manifest per snapshot (SHA-256, `Last-Modified` della fonte: D12).
-- [ ] 2.5 Gestire i casi di errore:
-  - [ ] 2.5.1 Sorgente non disponibile.
-  - [ ] 2.5.2 Snapshot già scaricato (rilanciare non deve duplicare i dati).
-  - [ ] 2.5.3 File corrotto o incompleto.
-  - [ ] 2.5.4 Schema cambiato.
-- [ ] 2.6 Definire i tre livelli: `raw` (dati come arrivano), `staging` (puliti e tipizzati), `curated` (pronti per l'analisi).
-- [ ] 2.7 Staging di Open Library con PySpark:
-  - [ ] 2.7.0 Leggere i `.gz` (non divisibili: una sola partizione), ripartizionare esplicitamente e convertire subito in Parquet.
-  - [ ] 2.7.1 Estrarre e appiattire il JSON dei dump (ultima colonna del TSV).
-  - [ ] 2.7.2 Normalizzare le date di pubblicazione (spesso testo libero) in un anno.
-  - [ ] 2.7.3 Normalizzare codici lingua e ISBN (10 e 13 cifre).
-  - [ ] 2.7.4 Deduplicare autori ed edizioni.
-  - [ ] 2.7.5 Applicare il filtro del sottoinsieme.
-- [ ] 2.8 Livello curated, per esempio: autori, opere, edizioni, valutazioni aggregate, attività di lettura. Output in Parquet. Il collegamento con Gutenberg arriva nella fase 3.
-- [ ] 2.9 Caricare il curated in PostgreSQL con tabelle indicizzate o partizionate.
-- [ ] 2.10 Scrivere query analitiche di esempio (per esempio autori più letti, valutazioni per decennio di pubblicazione).
-- [ ] 2.11 Annotare nel README le scelte fatte: partizioni, formato, modello dei dati.
-- [ ] 2.12 Test con pytest sul download e sulle trasformazioni, con un piccolo campione di esempio.
+**Build**
+- [ ] 2.1 Document Open Library: dump schema, licence, update frequency, terms of use. Check the open points of `docs/dataset.md`: TSV format of the dumps, time of day in ratings and reading log, size of the editions dump.
+- [ ] 2.2 Start the object storage with an S3 API (SeaweedFS or Garage, to decide) with Docker Compose and create the data lake bucket.
+- [ ] 2.3 Download the Open Library dumps (authors and works first, then editions, ratings, reading log):
+  - [ ] 2.3.1 Streaming download of the large files, without loading them all in memory.
+  - [ ] 2.3.2 Retry, logging and file integrity check.
+  - [ ] 2.3.3 Resume the download if it stops halfway.
+- [ ] 2.4 Store everything in `raw/` as it arrives, partitioned by source and snapshot date (for example `raw/openlibrary/2026-11/`, `raw/gutenberg/2026-12-08/`), with one manifest per snapshot (SHA-256, source `Last-Modified`: D12).
+- [ ] 2.5 Handle the error cases:
+  - [ ] 2.5.1 Source unavailable.
+  - [ ] 2.5.2 Snapshot already downloaded (running again must not duplicate data).
+  - [ ] 2.5.3 Corrupted or incomplete file.
+  - [ ] 2.5.4 Schema changed.
+- [ ] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
+- [ ] 2.7 Open Library staging with PySpark:
+  - [ ] 2.7.0 Read the `.gz` files (not splittable: a single partition), repartition explicitly and convert to Parquet right away.
+  - [ ] 2.7.1 Extract and flatten the JSON of the dumps (last TSV column).
+  - [ ] 2.7.2 Normalise the publication dates (often free text) into a year.
+  - [ ] 2.7.3 Normalise language codes and ISBNs (10 and 13 digits).
+  - [ ] 2.7.4 Deduplicate authors and editions.
+  - [ ] 2.7.5 Apply the subset filter.
+- [ ] 2.8 Curated layer, for example: authors, works, editions, aggregated ratings, reading activity. Output in Parquet. The link with Gutenberg comes in phase 3.
+- [ ] 2.9 Load the curated layer into PostgreSQL with indexed or partitioned tables.
+- [ ] 2.10 Write sample analytical queries (for example most read authors, ratings by decade of publication).
+- [ ] 2.11 Record the choices in the README: partitions, format, data model.
+- [ ] 2.12 Tests with pytest on the download and the transformations, with a small sample.
 
-**Capire e saper spiegare**
-- [ ] Differenza tra object storage, file system e database, e perché il data lake usa l'object storage.
-- [ ] Architettura di Spark: driver, executor, partizioni.
-- [ ] Lazy evaluation: differenza tra trasformazioni e azioni.
-- [ ] Cos'è uno shuffle e perché rallenta i job; cos'è un broadcast join.
-- [ ] Perché un file gzip non è divisibile e cosa comporta per Spark.
-- [ ] Perché uso Spark anche se su questi volumi non è indispensabile, e quali strumenti più semplici basterebbero.
-- [ ] Perché Parquet e non CSV o JSON per i livelli staging e curated.
-- [ ] Modello dei dati curated: tabelle, chiavi e relazioni (saperlo disegnare alla lavagna).
-- [ ] Rispondere a: "Come gestisci date e dati sporchi inseriti dagli utenti?"
-- [ ] Nota `docs/learning/fase-2.md` scritta.
+**Understand and explain**
+- [ ] Difference between object storage, file system and database, and why the data lake uses object storage.
+- [ ] Spark architecture: driver, executors, partitions.
+- [ ] Lazy evaluation: difference between transformations and actions.
+- [ ] What a shuffle is and why it slows jobs down; what a broadcast join is.
+- [ ] Why a gzip file is not splittable and what it means for Spark.
+- [ ] Why I use Spark even though these volumes do not strictly need it, and which simpler tools would be enough.
+- [ ] Why Parquet and not CSV or JSON for the staging and curated layers.
+- [ ] Curated data model: tables, keys and relations (able to draw it on a whiteboard).
+- [ ] Answer: "How do you handle dates and dirty data entered by users?"
+- [ ] Note `docs/learning/phase-2.md` written.
 
-## Fase 3 - Entity resolution, qualità e valutazione [MVP: 3.1-3.3 | Completo: 3.4-3.10]
-Risultato: le due fonti sono collegate con precisione e recall misurate, la pipeline si ferma o segnala quando i dati non sono affidabili e il RAG ha una metrica di qualità.
+## Phase 3 - Entity resolution, quality and evaluation [MVP: 3.1-3.3 | Complete: 3.4-3.10]
+Result: the two sources are linked with measured precision and recall, the pipeline stops or warns when the data is not reliable, and the RAG has a quality metric.
 
-**Costruire**
-- [ ] 3.1 Entity resolution tra Gutenberg e Open Library:
-  - [ ] 3.1.1 Normalizzare titoli e nomi degli autori (maiuscole, accenti, punteggiatura, ordine nome-cognome).
-  - [ ] 3.1.2 Ridurre i confronti con un blocking (per esempio per iniziale dell'autore o lingua).
-  - [ ] 3.1.3 Calcolare un punteggio di somiglianza e scegliere una soglia.
-  - [ ] 3.1.4 Definire una regola per i libri che corrispondono a più opere (Open Library ha molti duplicati).
-  - [ ] 3.1.5 Precisione: controllare a mano un campione di almeno 50 abbinamenti.
-  - [ ] 3.1.6 Recall: misurare quanti libri di Gutenberg restano senza abbinamento e controllare a mano un campione dei non abbinati.
-  - [ ] 3.1.7 Annotare precisione e recall in `docs/metrics.md`.
-- [ ] 3.2 Tabella curated dei libri di Gutenberg collegati alle opere e query sulla quota di opere con testo disponibile su Gutenberg.
-- [ ] 3.3 [Se si sceglie dbt] Spark porta i dump fino allo staging; dbt costruisce in SQL le tabelle curated dentro PostgreSQL, con i propri test sui dati.
-- [ ] 3.4 Definire i controlli sui dati:
-  - [ ] 3.4.1 Validità degli ISBN (cifra di controllo).
-  - [ ] 3.4.2 Anni di pubblicazione plausibili (né nel futuro né assurdamente antichi).
-  - [ ] 3.4.3 Codici lingua validi.
-  - [ ] 3.4.4 Duplicati di autori ed edizioni.
-  - [ ] 3.4.5 Valutazioni nell'intervallo consentito.
-  - [ ] 3.4.6 Opere senza autore o edizioni senza opera.
-  - [ ] 3.4.7 Variazione del numero di righe rispetto allo snapshot precedente.
-  - [ ] 3.4.8 Freschezza: lo snapshot più recente è stato caricato?
-- [ ] 3.5 Implementarli con pytest e i test di dbt, oppure con Great Expectations (decisione in questa fase).
-- [ ] 3.6 Distinguere controlli bloccanti e controlli di avviso, e fermare la pipeline sui primi.
-- [ ] 3.7 Salvare un report sintetico dei controlli in una tabella del warehouse.
-- [ ] 3.8 Misurare la copertura dei test con pytest-cov e annotare il valore reale in `docs/metrics.md`.
-- [ ] 3.9 Sicurezza e privacy:
-  - [ ] 3.9.1 Verificare se reading log e valutazioni contengono identificativi di utenti; se sì, scartarli o renderli anonimi.
-  - [ ] 3.9.2 Segreti solo in variabili d'ambiente.
-  - [ ] 3.9.3 Permessi minimi su ogni servizio.
-  - [ ] 3.9.4 Descrivere queste scelte nel README.
-- [ ] 3.10 Valutazione del RAG:
-  - [ ] 3.10.1 Preparare un set di domande con risposta attesa, metà sul catalogo e metà sui testi. Partire da 15-20 e ampliarlo: con così poche domande i risultati sono fragili.
-  - [ ] 3.10.2 Metrica sul retrieval: per ogni domanda sui testi, il frammento giusto è tra i primi k recuperati? Calcolarla per ogni strategia di chunking.
-  - [ ] 3.10.3 Metrica sulle risposte: scrivere il criterio di punteggio prima di calcolarlo, poi applicarlo.
-  - [ ] 3.10.4 Annotare i risultati in `docs/metrics.md`.
+**Build**
+- [ ] 3.1 Entity resolution between Gutenberg and Open Library:
+  - [ ] 3.1.1 Normalise titles and author names (case, accents, punctuation, first name-last name order).
+  - [ ] 3.1.2 Reduce the comparisons with blocking (for example by author initial or language).
+  - [ ] 3.1.3 Compute a similarity score and choose a threshold.
+  - [ ] 3.1.4 Define a rule for books that match several works (Open Library has many duplicates).
+  - [ ] 3.1.5 Precision: check by hand a sample of at least 50 matches.
+  - [ ] 3.1.6 Recall: measure how many Gutenberg books stay unmatched and check by hand a sample of the unmatched ones.
+  - [ ] 3.1.7 Record precision and recall in `docs/metrics.md`.
+- [ ] 3.2 Curated table of the Gutenberg books linked to the works, and a query on the share of works with a text available on Gutenberg.
+- [ ] 3.3 [If dbt is chosen] Spark takes the dumps up to staging; dbt builds the curated tables in SQL inside PostgreSQL, with its own data tests.
+- [ ] 3.4 Define the data checks:
+  - [ ] 3.4.1 ISBN validity (check digit).
+  - [ ] 3.4.2 Plausible publication years (neither in the future nor absurdly old).
+  - [ ] 3.4.3 Valid language codes.
+  - [ ] 3.4.4 Duplicate authors and editions.
+  - [ ] 3.4.5 Ratings within the allowed range.
+  - [ ] 3.4.6 Works without an author or editions without a work.
+  - [ ] 3.4.7 Change in row count from the previous snapshot.
+  - [ ] 3.4.8 Freshness: was the latest snapshot loaded?
+- [ ] 3.5 Implement them with pytest and dbt tests, or with Great Expectations (decided in this phase).
+- [ ] 3.6 Separate blocking checks from warning checks, and stop the pipeline on the first kind.
+- [ ] 3.7 Save a short report of the checks in a warehouse table.
+- [ ] 3.8 Measure test coverage with pytest-cov and record the real value in `docs/metrics.md`.
+- [ ] 3.9 Security and privacy:
+  - [ ] 3.9.1 Check whether reading log and ratings contain user identifiers; if so, drop them or anonymise them.
+  - [ ] 3.9.2 Secrets only in environment variables.
+  - [ ] 3.9.3 Least privilege on every service.
+  - [ ] 3.9.4 Describe these choices in the README.
+- [ ] 3.10 RAG evaluation:
+  - [ ] 3.10.1 Prepare a set of questions with expected answers, half on the catalogue and half on the texts. Start with 15-20 and grow it: with so few questions the results are fragile.
+  - [ ] 3.10.2 Retrieval metric: for each question on the texts, is the right chunk among the first k retrieved? Compute it for each chunking strategy.
+  - [ ] 3.10.3 Answer metric: write the scoring criterion before computing it, then apply it.
+  - [ ] 3.10.4 Record the results in `docs/metrics.md`.
 
-**Capire e saper spiegare**
-- [ ] Come funziona la mia entity resolution, cosa misurano precisione e recall, i miei valori e come li migliorerei.
-- [ ] Dimensioni della qualità del dato: completezza, validità, unicità, coerenza, freschezza.
-- [ ] Differenza tra test sul codice (unit test) e test sui dati.
-- [ ] Dove mettere i controlli nella pipeline e perché.
-- [ ] Rispondere a: "Come ti accorgi che lo snapshot di questo mese è sbagliato prima che arrivi agli utenti?"
-- [ ] Rispondere a: "Come misuri se l'assistente risponde correttamente?", con i risultati delle strategie di chunking.
-- [ ] Nota `docs/learning/fase-3.md` scritta.
+**Understand and explain**
+- [ ] How my entity resolution works, what precision and recall measure, my values and how I would improve them.
+- [ ] Data quality dimensions: completeness, validity, uniqueness, consistency, freshness.
+- [ ] Difference between tests on code (unit tests) and tests on data.
+- [ ] Where to put the checks in the pipeline and why.
+- [ ] Answer: "How do you notice that this month's snapshot is wrong before it reaches the users?"
+- [ ] Answer: "How do you measure whether the assistant answers correctly?", with the results of the chunking strategies.
+- [ ] Note `docs/learning/phase-3.md` written.
 
-## Fase 4 - Orchestrazione [MVP]
-Risultato: pipeline che partono da sole, ognuna con la cadenza della sua fonte, e si possono rilanciare per qualsiasi periodo.
+## Phase 4 - Orchestration [MVP]
+Result: pipelines that start on their own, each at the pace of its source, and can be re-run for any period.
 
-**Costruire**
+**Build**
 - [ ] 4.1 Airflow in Docker Compose.
-- [ ] 4.2 DAG mensile per Open Library: download, staging, entity resolution, curated, controlli.
-- [ ] 4.3 DAG settimanale per Gutenberg: catalogo, nuovi testi, aggiornamento del collegamento con Open Library.
-- [ ] 4.4 Retry, timeout, alert in caso di errore e schedulazione.
-- [ ] 4.5 Parametrizzare i DAG per snapshot e fare il backfill di qualche periodo passato (solo Open Library: per Gutenberg il backfill non è possibile, D12).
-- [ ] 4.6 Indicizzazione incrementale: un task Airflow aggiunge al vector database solo i libri nuovi.
-- [ ] 4.7 Test nella CI che verifica che i DAG si importino senza errori.
-- [ ] 4.8 Nel README, sezione "Come girerebbe su Cloud Composer" (stessi DAG, ambiente gestito), senza deployarlo.
+- [ ] 4.2 Monthly DAG for Open Library: download, staging, entity resolution, curated, checks.
+- [ ] 4.3 Weekly DAG for Gutenberg: catalogue, new texts, update of the link with Open Library.
+- [ ] 4.4 Retries, timeouts, alerts on failure and scheduling.
+- [ ] 4.5 Parametrise the DAGs by snapshot and backfill a few past periods (Open Library only: a backfill is not possible for Gutenberg, D12).
+- [ ] 4.6 Incremental indexing: an Airflow task adds only the new books to the vector database.
+- [ ] 4.7 A CI test that checks the DAGs import without errors.
+- [ ] 4.8 In the README, a section "How it would run on Cloud Composer" (same DAGs, managed environment), without deploying it.
 
-**Capire e saper spiegare**
-- [ ] Concetti di Airflow: DAG, task, operator, scheduler, executor.
-- [ ] Perché i task devono essere idempotenti.
-- [ ] Cos'è il backfill e cosa fa il parametro `catchup`.
-- [ ] Come passano informazioni tra i task e perché non si passano dati grandi con XCom.
-- [ ] Rispondere a: "Come rilanci la pipeline per lo snapshot di tre mesi fa?"
-- [ ] Nota `docs/learning/fase-4.md` scritta.
+**Understand and explain**
+- [ ] Airflow concepts: DAG, task, operator, scheduler, executor.
+- [ ] Why tasks must be idempotent.
+- [ ] What a backfill is and what the `catchup` parameter does.
+- [ ] How information passes between tasks and why large data is not passed with XCom.
+- [ ] Answer: "How do you re-run the pipeline for the snapshot of three months ago?"
+- [ ] Note `docs/learning/phase-4.md` written.
 
-## Fase 5 - API, container e CI/CD [Completo]
-Risultato: un servizio che si avvia con un comando e si può mostrare dal vivo, con le immagini costruite dalla CI.
+## Phase 5 - API, containers and CI/CD [Complete]
+Result: a service that starts with one command and can be shown live, with images built by the CI.
 
-**Costruire**
-- [ ] 5.1 API FastAPI con gli endpoint:
+**Build**
+- [ ] 5.1 FastAPI API with the endpoints:
   - [ ] 5.1.1 `/health`.
-  - [ ] 5.1.2 `/ask`: domanda in linguaggio naturale.
-  - [ ] 5.1.3 Ricerca di autori e opere sul catalogo curated.
-- [ ] 5.2 Validazione degli input con Pydantic, gestione degli errori e logging.
-- [ ] 5.3 Dockerfile multi-stage e `docker-compose.yml` che avvia l'intero stack in locale.
-- [ ] 5.4 Interfaccia minima (Streamlit o una pagina semplice) per la demo.
-- [ ] 5.5 Test dell'API con pytest e TestClient.
-- [ ] 5.6 GitHub Actions: lint, test, build delle immagini Docker.
+  - [ ] 5.1.2 `/ask`: question in natural language.
+  - [ ] 5.1.3 Search of authors and works in the curated catalogue.
+- [ ] 5.2 Input validation with Pydantic, error handling and logging.
+- [ ] 5.3 Multi-stage Dockerfile and a `docker-compose.yml` that starts the whole stack locally.
+- [ ] 5.4 Minimal interface (Streamlit or a simple page) for the demo.
+- [ ] 5.5 API tests with pytest and TestClient.
+- [ ] 5.6 GitHub Actions: lint, tests, Docker image build.
 
-**Capire e saper spiegare**
-- [ ] Principi REST, metodi HTTP e codici di stato che uso.
-- [ ] Cosa fa Pydantic e cosa succede con un input non valido.
-- [ ] Come comunicano i container nella rete di Docker Compose.
-- [ ] Differenza tra CI e CD.
-- [ ] Rispondere a: "Come avvio tutto da zero su un'altra macchina?"
-- [ ] Nota `docs/learning/fase-5.md` scritta.
+**Understand and explain**
+- [ ] REST principles, HTTP methods and status codes I use.
+- [ ] What Pydantic does and what happens with invalid input.
+- [ ] How containers communicate in the Docker Compose network.
+- [ ] Difference between CI and CD.
+- [ ] Answer: "How do I start everything from scratch on another machine?"
+- [ ] Note `docs/learning/phase-5.md` written.
 
-## Fase 6 - Documentazione e colloquio [Completo]
-Risultato: un repository che si capisce in due minuti e una storia che so raccontare con sicurezza.
+## Phase 6 - Documentation and interview [Complete]
+Result: a repository that is understood in two minutes and a story I can tell with confidence.
 
-**Costruire**
-- [ ] 6.1 README con obiettivo, diagramma dell'architettura, avvio in pochi comandi, scelte, limiti e costi.
-- [ ] 6.2 Diagramma dell'architettura (draw.io o Mermaid nel README).
-- [ ] 6.3 GIF o breve video della demo.
-- [ ] 6.4 Controllare la cronologia: commit piccoli con messaggi chiari, issue e pull request.
-- [ ] 6.5 Aggiornare il CV (file LaTeX `PlushCV.tex`):
-  - [ ] 6.5.1 Riattivare la riga GitHub nella sezione Contact (già pronta, commentata).
-  - [ ] 6.5.2 Aggiungere un bullet sul progetto con numeri reali, presi da `docs/metrics.md`.
-  - [ ] 6.5.3 Aggiungere alle skills solo gli strumenti usati davvero.
+**Build**
+- [ ] 6.1 README with goal, architecture diagram, start in a few commands, choices, limits and costs.
+- [ ] 6.2 Architecture diagram (draw.io or Mermaid in the README).
+- [ ] 6.3 GIF or short video of the demo.
+- [ ] 6.4 Check the history: small commits with clear messages, issues and pull requests.
+- [ ] 6.5 Update the CV (LaTeX file `PlushCV.tex`):
+  - [ ] 6.5.1 Re-enable the GitHub line in the Contact section (ready, commented out).
+  - [ ] 6.5.2 Add a bullet on the project with real numbers, taken from `docs/metrics.md`.
+  - [ ] 6.5.3 Add to the skills only the tools really used.
 
-**Capire e saper spiegare**
-- [ ] Racconto di 3 minuti: il problema, l'architettura, una scelta difficile, un errore e cosa ho imparato, cosa migliorerei.
-- [ ] Approfondimento di 10 minuti, fase per fase, senza guardare il codice.
-- [ ] Disegnare l'architettura alla lavagna a memoria.
-- [ ] `docs/interview.md` con almeno 20 domande probabili e le mie risposte.
-- [ ] Simulazione di colloquio con Claude Code, una in italiano e una in inglese, con valutazione delle risposte.
-- [ ] Saper dire cosa farei con più tempo o in produzione (scalabilità, monitoraggio, costi, sicurezza).
+**Understand and explain**
+- [ ] A 3-minute story: the problem, the architecture, a hard choice, a mistake and what I learned, what I would improve.
+- [ ] A 10-minute deep dive, phase by phase, without looking at the code.
+- [ ] Draw the architecture on a whiteboard from memory.
+- [ ] `docs/interview.md` with at least 20 likely questions and my answers.
+- [ ] Mock interview with Claude Code, one in Italian and one in English, with an assessment of the answers.
+- [ ] Be able to say what I would do with more time or in production (scalability, monitoring, costs, security).
 
-## Fase 7 - Estensioni [Opzionale]
-Risultato: uno o più pezzi in più, scelti tra streaming, text-to-SQL e infrastruttura come codice, solo se resta tempo.
+## Phase 7 - Extensions [Optional]
+Result: one or more extra pieces, chosen among streaming, text-to-SQL and infrastructure as code, only if time allows.
 
-**Costruire**
+**Build**
 - [ ] 7.1 Streaming:
-  - [ ] 7.1.1 Avviare Redpanda/Kafka in Docker Compose.
-  - [ ] 7.1.2 Producer che riproduce reading log e valutazioni come eventi, in ordine temporale. Se i dati hanno solo la data, dichiarare nel README che il replay è una simulazione.
-  - [ ] 7.1.3 Consumer che scrive gli eventi a piccoli blocchi in `raw/events/`.
-  - [ ] 7.1.4 Documentare perché il consumer gira come servizio continuo e non come DAG.
-- [ ] 7.2 Text-to-SQL sul catalogo curated:
-  - [ ] 7.2.1 Connessione in sola lettura.
-  - [ ] 7.2.2 Validazione della query prima dell'esecuzione.
-  - [ ] 7.2.3 Scelta automatica tra RAG e text-to-SQL in base alla domanda.
-- [ ] 7.3 Riscrivere il retrieval con LangChain o LlamaIndex dopo aver fatto la versione senza framework, per capire cosa fanno.
-- [ ] 7.4 Terraform per le risorse GCP della fase 8 (bucket, dataset BigQuery, topic Pub/Sub, service account, ruoli):
-  - [ ] 7.4.1 Scrivere i file in `infra/`.
-  - [ ] 7.4.2 Validare con `terraform validate`, senza applicare. `terraform plan` con il provider Google può richiedere credenziali: nella CI solo `validate`.
-  - [ ] 7.4.3 Eseguire il controllo nella CI.
-- [ ] 7.5 Documentare nel README come si userebbe Terraform (`apply`) e come si spegnerebbe tutto (`destroy`).
+  - [ ] 7.1.1 Start Redpanda/Kafka in Docker Compose.
+  - [ ] 7.1.2 Producer that replays reading log and ratings as events, in time order. If the data has only the date, state in the README that the replay is a simulation.
+  - [ ] 7.1.3 Consumer that writes the events in small batches into `raw/events/`.
+  - [ ] 7.1.4 Document why the consumer runs as a continuous service and not as a DAG.
+- [ ] 7.2 Text-to-SQL on the curated catalogue:
+  - [ ] 7.2.1 Read-only connection.
+  - [ ] 7.2.2 Validation of the query before running it.
+  - [ ] 7.2.3 Automatic choice between RAG and text-to-SQL based on the question.
+- [ ] 7.3 Rewrite the retrieval with LangChain or LlamaIndex after building the version without a framework, to understand what they do.
+- [ ] 7.4 Terraform for the GCP resources of phase 8 (bucket, BigQuery dataset, Pub/Sub topic, service account, roles):
+  - [ ] 7.4.1 Write the files in `infra/`.
+  - [ ] 7.4.2 Validate with `terraform validate`, without applying. `terraform plan` with the Google provider may need credentials: in the CI only `validate`.
+  - [ ] 7.4.3 Run the check in the CI.
+- [ ] 7.5 Document in the README how Terraform would be used (`apply`) and how everything would be shut down (`destroy`).
 
-**Capire e saper spiegare**
-- [ ] Differenza tra batch e streaming, e quando ha senso ciascuno.
-- [ ] Concetti di Kafka: topic, partizione, offset, consumer group; cosa significa "at least once".
-- [ ] Rischi del text-to-SQL e come li ho mitigati.
-- [ ] Vantaggi dell'infrastruttura come codice rispetto alla console.
-- [ ] Ciclo di Terraform: `init`, `plan`, `apply`, `destroy`; cos'è lo state e perché va custodito.
-- [ ] Rispondere a: "Perché usi Terraform se il progetto gira in locale?"
-- [ ] Nota `docs/learning/fase-7.md` scritta.
+**Understand and explain**
+- [ ] Difference between batch and streaming, and when each one makes sense.
+- [ ] Kafka concepts: topic, partition, offset, consumer group; what "at least once" means.
+- [ ] Risks of text-to-SQL and how I mitigated them.
+- [ ] Advantages of infrastructure as code over the console.
+- [ ] Terraform cycle: `init`, `plan`, `apply`, `destroy`; what the state is and why it must be kept safe.
+- [ ] Answer: "Why do you use Terraform if the project runs locally?"
+- [ ] Note `docs/learning/phase-7.md` written.
 
-## Fase 8 - Estensione GCP [Opzionale]
-Risultato: almeno un pezzo del progetto gira davvero su GCP, nei limiti del free tier.
-Da fare solo dopo la fase 6 e con la mia conferma esplicita prima di creare qualsiasi risorsa.
+## Phase 8 - GCP extension [Optional]
+Result: at least one piece of the project really runs on GCP, within the free tier.
+Only after phase 6 and with my explicit confirmation before creating any resource.
 
-**Costruire**
-- [ ] 8.1 Creare un progetto GCP dedicato e impostare un budget alert. L'alert avvisa soltanto: non blocca la spesa.
-- [ ] 8.2 Creare un service account con permessi minimi.
-- [ ] 8.3 Cloud Storage al posto dell'object storage locale, in una regione US (il free tier vale solo lì).
-- [ ] 8.4 BigQuery al posto del warehouse locale, restando nei limiti gratuiti (1 TiB di query e 10 GiB di storage al mese). Nel sandbox senza carta non sono supportati streaming e DML e le tabelle scadono dopo 60 giorni: tenerne conto.
-- [ ] 8.5 Facoltativo: Pub/Sub al posto del broker locale.
-- [ ] 8.6 Facoltativo: deploy dell'API su Cloud Run.
-- [ ] 8.7 Autenticazione da GitHub a GCP con Workload Identity Federation, senza chiavi.
-- [ ] 8.8 Applicare Terraform e, a fine prova, eseguire `terraform destroy` per non lasciare risorse accese.
-- [ ] 8.9 Aggiornare README e CV con ciò che gira davvero su GCP.
+**Build**
+- [ ] 8.1 Create a dedicated GCP project and set a budget alert. The alert only warns: it does not stop spending.
+- [ ] 8.2 Create a service account with minimal permissions.
+- [ ] 8.3 Cloud Storage instead of the local object storage, in a US region (the free tier applies only there).
+- [ ] 8.4 BigQuery instead of the local warehouse, within the free limits (1 TiB of queries and 10 GiB of storage per month). The sandbox without a card does not support streaming and DML, and its tables expire after 60 days: take it into account.
+- [ ] 8.5 Optional: Pub/Sub instead of the local broker.
+- [ ] 8.6 Optional: deploy the API on Cloud Run.
+- [ ] 8.7 Authentication from GitHub to GCP with Workload Identity Federation, without keys.
+- [ ] 8.8 Apply Terraform and, at the end of the trial, run `terraform destroy` to leave no resources running.
+- [ ] 8.9 Update README and CV with what really runs on GCP.
 
-**Capire e saper spiegare**
-- [ ] Differenze tra la versione locale e quella su GCP, e cosa ho dovuto cambiare nel codice.
-- [ ] Come ho tenuto sotto controllo i costi.
-- [ ] Principio del privilegio minimo applicato ai service account.
-- [ ] Nota `docs/learning/fase-8.md` scritta.
+**Understand and explain**
+- [ ] Differences between the local version and the GCP one, and what I had to change in the code.
+- [ ] How I kept costs under control.
+- [ ] Least privilege applied to service accounts.
+- [ ] Note `docs/learning/phase-8.md` written.
 
-## Vecchia numerazione
+## Old numbering
 
-Fino al 2026-12-08 la roadmap aveva fasi tematiche e un ordine di lavoro a "fette". Le pull request fino alla #12 e alcune note citano i vecchi numeri.
+Until 2026-12-08 the roadmap had thematic phases and a working order made of "slices". Pull requests up to #12 and some notes use the old numbers.
 
-| Prima | Ora |
+| Before | Now |
 | --- | --- |
-| Fetta 1, tappa 1 (repository e CI) | Fase 0 |
-| Fetta 1, tappe 2 e 3 | Fase 1 |
-| Fetta 2 | Fase 2 |
-| Fetta 3 | Fase 3 |
-| Fetta 4 | Fasi 4, 5 e 6 |
+| Slice 1, stage 1 (repository and CI) | Phase 0 |
+| Slice 1, stages 2 and 3 | Phase 1 |
+| Slice 2 | Phase 2 |
+| Slice 3 | Phase 3 |
+| Slice 4 | Phases 4, 5 and 6 |
 | 0.7.3 | 1.7 |
 | 1.1 (Open Library) | 2.1 |
 | 1.1 (Gutenberg) | 1.1 |
 | 1.2, 1.3 | 2.2, 2.3 |
-| 1.4 (pezzi 1 e 2: downloader e catalogo) | 1.2 |
-| 1.4 (pezzo 3: testi) | 1.3 |
+| 1.4 (pieces 1 and 2: downloader and catalogue) | 1.2 |
+| 1.4 (piece 3: texts) | 1.3 |
 | 1.5, 1.6 | 2.4, 2.5 |
 | 1.7 | 7.1 |
-| 1.8 | 1.9 e 2.12 |
+| 1.8 | 1.9 and 2.12 |
 | 2.1, 2.2 | 2.6, 2.7 |
 | 2.3 | 1.4 |
 | 2.4 | 3.1 |
-| 2.5, 2.6, 2.7, 2.8 | 2.8, 2.9, 2.10, 2.11 (il collegamento con Gutenberg in 3.2) |
+| 2.5, 2.6, 2.7, 2.8 | 2.8, 2.9, 2.10, 2.11 (the link with Gutenberg in 3.2) |
 | 2.9 | 3.3 |
 | 2.10 | 2.12 |
-| Fase 3 (3.1-3.5, 3.7, 3.8) | Fase 4 (4.1-4.5, 4.7, 4.8) |
+| Phase 3 (3.1-3.5, 3.7, 3.8) | Phase 4 (4.1-4.5, 4.7, 4.8) |
 | 3.6 | 7.1.4 |
-| Fase 4 (4.1-4.6) | 3.4-3.9 |
+| Phase 4 (4.1-4.6) | 3.4-3.9 |
 | 5.1-5.6 | 1.8 |
 | 5.7 | 7.2 |
 | 5.8 | 4.6 |
 | 5.9 | 3.10 |
 | 5.10 | 7.3 |
-| Fase 6 (6.1-6.5) | Fase 5 (5.1-5.5) |
+| Phase 6 (6.1-6.5) | Phase 5 (5.1-5.5) |
 | 7.1 | 5.6 |
 | 7.2, 7.3 | 7.4, 7.5 |
-| Fase 8 | Fase 6 |
-| Fase 9 | Fase 8 |
+| Phase 8 | Phase 6 |
+| Phase 9 | Phase 8 |

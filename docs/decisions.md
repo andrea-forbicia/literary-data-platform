@@ -6,7 +6,7 @@ New decisions are appended at the end; a decision that changes is marked as supe
 not deleted.
 
 Step and phase numbers follow the roadmap reordered on 2026-12-08; the old numbers are
-mapped in `docs/roadmap.md` (section "Vecchia numerazione").
+mapped in `docs/roadmap.md` (section "Old numbering").
 
 ## D1. Starting subset: English-language fiction, about 1800-1930
 
@@ -394,12 +394,13 @@ mapped in `docs/roadmap.md` (section "Vecchia numerazione").
 
 - **Status:** accepted (2026-12-08, when the roadmap was reordered into phases)
 - **Context:** until phase 1 every piece of work had its own branch and pull request
-  (PR #6-#12). The reviewer, fabdendev, prefers to check one phase at a time, and the
-  owner wants to be able to undo a single step without undoing the rest.
+  (PR #1-#12), merged with a merge commit except PR #8 (squash). The reviewer,
+  fabdendev, prefers to check one phase at a time, and the owner wants to be able to
+  undo a single step without undoing the rest.
 - **Decision:** one branch per phase (`phase-N`), one commit per step or fix inside it,
   and one pull request at the end of the phase, merged into `main` with a merge commit.
 - **Alternatives considered:**
-  - *Squash merge* (used so far): one clean commit per PR, but a whole phase would
+  - *Squash merge* (used once, for PR #8): one clean commit per PR, but a whole phase would
     become a single commit on `main`, and a single step could no longer be reverted.
   - *Rebase merge*: linear history with every commit kept, but no single commit stands
     for the phase, so undoing a phase means reverting all its commits, and the commits

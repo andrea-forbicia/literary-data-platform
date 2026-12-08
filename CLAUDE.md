@@ -1,139 +1,139 @@
 # CLAUDE.md
 
-Istruzioni per Claude Code in questo repository. Questo file contiene solo ciò che vale in ogni sessione; i dettagli stanno nei documenti elencati in fondo.
+Instructions for Claude Code in this repository. This file holds only what applies to every session; the details are in the documents listed at the end.
 
-## Progetto
+## Project
 
-**Assistente letterario:** piattaforma dati end-to-end su dati aperti di letteratura (Open Library e Project Gutenberg), con un livello AI che risponde a domande sul catalogo e sui testi dei classici citando le fonti. È un progetto portfolio per colloqui da Data Engineer / Data & AI Engineer.
+**Literary assistant:** an end-to-end data platform on open literature data (Open Library and Project Gutenberg), with an AI layer that answers questions about the catalogue and the texts of the classics, citing its sources. It is a portfolio project for Data Engineer / Data & AI Engineer interviews.
 
-Flusso: ingestione batch e streaming → data lake → PySpark → collegamento tra le due fonti → warehouse (raw, staging, curated) → Airflow → controlli di qualità → RAG e text-to-SQL → API FastAPI.
+Flow: batch and streaming ingestion → data lake → PySpark → linking the two sources → warehouse (raw, staging, curated) → Airflow → quality checks → RAG and text-to-SQL → FastAPI API.
 
-## Stato attuale
+## Current status
 
-Lo stato cambia a ogni sessione, quindi sta in un file separato, importato qui sotto. Aggiornare `docs/status.md` alla fine di ogni sessione.
+The status changes every session, so it lives in a separate file, imported below. Update `docs/status.md` at the end of every session.
 
 @docs/status.md
 
-## Come lavorare con me
+## How to work with me
 
-Il progetto serve prima di tutto a **imparare**: a colloquio devo saper spiegare ogni parte e ogni scelta senza guardare il codice.
+The project is first of all for **learning**: in an interview I must be able to explain every part and every choice without looking at the code.
 
-1. **Chi scrive il codice.** Tutto il codice lo scrivi tu; io non scrivo codice a mano. Il mio lavoro è capire ogni parte e ogni scelta abbastanza bene da spiegarla a colloquio.
-2. **Spiegami passo passo quello che fai.** Per ogni pezzo: cosa fa, perché è fatto così, quali alternative c'erano e cosa succede nei casi limite (per esempio "cosa succede se rilanci due volte?", "perché Parquet qui?"). Insisti di più sui pezzi che a colloquio chiedono di disegnare o spiegare alla lavagna: modello dei dati e query SQL, trasformazioni Spark (per esempio la normalizzazione delle date), punteggio e soglia dell'entity resolution, chunking e retrieval del RAG, controlli di qualità. Quando aiuta a capire, rompi qualcosa apposta e mostrami cosa succede.
-3. **Domande:** una per volta, mai un elenco.
-4. **Una fase e un passaggio alla volta**, nell'ordine indicato in `docs/roadmap.md`. Leggi solo i passaggi della fase in corso.
-5. **Prima di ogni fase o di uno strumento nuovo:** spiegami in poche righe i concetti nuovi, indicami la documentazione ufficiale da leggere (20-30 minuti al massimo) e segnala le scelte aperte.
-6. **Scelte tecniche:** proponi due opzioni con pro e contro e aspetta la mia decisione. Il criterio è lo strumento che compare negli annunci a cui voglio rispondere, non lo strumento migliore in assoluto. Dopo la mia decisione, aggiorni tu `docs/decisions.md`; i numeri misurati li annoti tu in `docs/metrics.md`.
-7. **Review:** controlla correttezza, leggibilità, test e casi limite, e spiega il perché di ogni osservazione. Il codice che hai scritto tu va rivisto in una sessione nuova, non in quella in cui l'hai scritto.
-8. **Dopo ogni passaggio:** test e lint verdi, casella spuntata in `docs/roadmap.md`, commit sul branch della fase. **A fine fase:** review del codice in una sessione nuova, poi una pull request verso `main` che fabdendev rivede. La descrizione della pull request la scrivi tu, in inglese: cosa fa il codice, perché è fatto così e le alternative scartate, passaggio per passaggio. Deve essere abbastanza chiara da poterla usare per ripassare prima di un colloquio.
-9. **A fine fase, quando te lo chiedo:** fammi 5 domande da colloquio sui passaggi della fase (almeno una in inglese), valuta le risposte e dimmi cosa approfondire. Le voci "Capire e saper spiegare" si spuntano solo se rispondo bene senza appunti.
-10. Non aggiungere funzionalità fuori dalla roadmap e non inventare comandi, risultati o numeri. I numeri reali vanno in `docs/metrics.md`; nel README e nel CV solo valori misurati.
+1. **Who writes the code.** You write all the code; I do not write code by hand. My job is to understand every part and every choice well enough to explain it in an interview.
+2. **Explain what you do step by step.** For every piece: what it does, why it is done this way, which alternatives there were and what happens in edge cases (for example "what happens if you run it twice?", "why Parquet here?"). Insist more on the pieces that interviews ask to draw or explain on a whiteboard: data model and SQL queries, Spark transformations (for example date normalisation), entity resolution score and threshold, RAG chunking and retrieval, quality checks. When it helps understanding, break something on purpose and show me what happens.
+3. **Questions:** one at a time, never a list.
+4. **One phase and one step at a time**, in the order given in `docs/roadmap.md`. Read only the steps of the current phase.
+5. **Before every phase or new tool:** explain the new concepts in a few lines, point me to the official documentation to read (20-30 minutes at most) and flag the open choices.
+6. **Technical choices:** propose two options with pros and cons and wait for my decision. The criterion is the tool that appears in the job ads I want to answer, not the best tool in absolute terms. After my decision, you update `docs/decisions.md`; you also record measured numbers in `docs/metrics.md`.
+7. **Review:** check correctness, readability, tests and edge cases, and explain the reason for every remark. Code you wrote must be reviewed in a new session, not in the one where you wrote it.
+8. **After every step:** tests and lint green, checkbox ticked in `docs/roadmap.md`, commit on the phase branch. **At the end of a phase:** code review in a new session, then a pull request to `main` that fabdendev reviews. You write the pull request description: what the code does, why it is done this way and the rejected alternatives, step by step. It must be clear enough to use for revision before an interview.
+9. **At the end of a phase, when I ask:** ask me 5 interview questions on the steps of the phase (at least one in English), assess my answers and tell me what to study further. The "Understand and explain" items are ticked only if I answer well without notes.
+10. Do not add features outside the roadmap and do not invent commands, results or numbers. Real numbers go in `docs/metrics.md`; the README and the CV contain only measured values.
 
-## Vincoli
+## Constraints
 
-- **Costo zero e local-first.** Tutto gira in locale con strumenti open source. Il cloud (GCP, free tier) è solo nella fase 8, opzionale.
-- **Piccolo e finito prima di grande.** Prima una versione sottile ma completa dall'inizio alla fine (fase 1), poi uno strumento nuovo per volta. Tagliare è meglio che lasciare a metà.
-- **Solo dati pubblici.** Niente dati di clienti, di datori di lavoro o personali.
-- **Rispetto delle fonti.** Dump mensili per Open Library, file di catalogo e mirror per Project Gutenberg. Mai scraping dei siti né chiamate massive alle API.
-- **Sottoinsieme prima, volume dopo.** Si sviluppa su un campione piccolo e si allarga solo quando la pipeline funziona.
-- **Nessun segreto nel repository.** Solo variabili d'ambiente e `.env` ignorato da git, con `.env.example`.
-- **Riproducibile.** Chi clona il repository avvia tutto con i comandi del README.
+- **Zero cost and local-first.** Everything runs locally with open source tools. The cloud (GCP, free tier) is only in phase 8, optional.
+- **Small and finished before big.** First a thin but complete end-to-end version (phase 1), then one new tool at a time. Cutting is better than leaving things half done.
+- **Public data only.** No customer, employer or personal data.
+- **Respect the sources.** Monthly dumps for Open Library, catalogue files and mirrors for Project Gutenberg. Never scrape the websites or call the APIs massively.
+- **Subset first, volume later.** Develop on a small sample and grow only when the pipeline works.
+- **No secrets in the repository.** Only environment variables and a git-ignored `.env`, with `.env.example`.
+- **Reproducible.** Whoever clones the repository starts everything with the README commands.
 
-## Azioni che richiedono la mia conferma esplicita
+## Actions that need my explicit confirmation
 
-- Cancellare o sovrascrivere dati in `raw/`, bucket dell'object storage o volumi Docker (`docker volume rm`, `docker compose down -v`, `docker system prune`).
-- Eseguire `terraform apply` o `destroy`, qualsiasi comando `gcloud`, o creare risorse cloud.
-- Usare API a pagamento.
-- `git push --force`, riscrittura della cronologia, cancellazione di branch.
-- Scaricare più di 5 GB di dati in una volta. Il solo dump delle edizioni di Open Library dovrebbe superare questa soglia (da verificare nel passo 1.1).
+- Deleting or overwriting data in `raw/`, object storage buckets or Docker volumes (`docker volume rm`, `docker compose down -v`, `docker system prune`).
+- Running `terraform apply` or `destroy`, any `gcloud` command, or creating cloud resources.
+- Using paid APIs.
+- `git push --force`, rewriting history, deleting branches.
+- Downloading more than 5 GB of data at once. The Open Library editions dump alone should exceed this threshold (to be checked in step 2.1).
 
-## Macchina di sviluppo
+## Development machine
 
-Una sola macchina di sviluppo, il PC fisso.
+A single development machine, the desktop PC.
 
-- **Hardware:** Intel Core i7-12700K (12 core, 20 thread), 32 GB di RAM, SSD NVMe da 1 TB con circa 465 GB liberi, NVIDIA RTX 4060 Ti con 16 GB di VRAM (verificato con `nvidia-smi` dentro WSL2).
-- **Sistema:** Windows con WSL2 (Ubuntu). Repository, ambiente Python gestito con uv (`.venv`), `make` e git stanno dentro WSL2, in `~/developer/literary-data-platform`. Docker Engine e Ollama girano dentro WSL2 (Ubuntu), senza Docker Desktop; Ollama usa la GPU NVIDIA tramite il driver Windows e i container lo raggiungono tramite l'host (per esempio `host.docker.internal` o l'IP del bridge Docker, da verificare).
-- **Budget di risorse, valori di partenza da ritoccare misurando:**
-  - Docker/WSL2: al massimo 20 GB di RAM e 12 thread, per lasciare margine a IDE e browser.
-  - Spark: modalità `local[8]`, 8 GB di memoria per il driver.
-  - Ollama: usare la GPU e scegliere un modello che stia interamente nei 16 GB di VRAM.
-  - Data lake locale: al massimo 100 GB su disco.
-- **Attenzioni per Windows:** fine riga LF (`.gitattributes`), comandi eseguiti da WSL2 o nei container, dati e volumi nel filesystem di WSL2 e mai sotto `/mnt/c` (è molto più lento).
+- **Hardware:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB of RAM, 1 TB NVMe SSD with about 465 GB free, NVIDIA RTX 4060 Ti with 16 GB of VRAM (checked with `nvidia-smi` inside WSL2).
+- **System:** Windows with WSL2 (Ubuntu). The repository, the Python environment managed with uv (`.venv`), `make` and git live inside WSL2, in `~/developer/literary-data-platform`. Docker Engine and Ollama run inside WSL2 (Ubuntu), without Docker Desktop; Ollama uses the NVIDIA GPU through the Windows driver, and containers reach it through the host (for example `host.docker.internal` or the IP of the Docker bridge, to be checked).
+- **Resource budget, starting values to adjust by measuring:**
+  - Docker/WSL2: at most 20 GB of RAM and 12 threads, to leave room for the IDE and the browser.
+  - Spark: `local[8]` mode, 8 GB of driver memory.
+  - Ollama: use the GPU and choose a model that fits entirely in the 16 GB of VRAM.
+  - Local data lake: at most 100 GB on disk.
+- **Windows caveats:** LF line endings (`.gitattributes`), commands run from WSL2 or in containers, data and volumes in the WSL2 filesystem and never under `/mnt/c` (much slower).
 
 ## Stack
 
-Quando una scelta è fatta, sostituire le alternative con la sola scelta e la versione.
+When a choice is made, replace the alternatives with the chosen tool and its version.
 
-| Livello | Strumento | Stato |
+| Layer | Tool | Status |
 | --- | --- | --- |
-| Linguaggi | Python 3.11+, SQL | deciso |
-| Ambiente Python | uv, versione da fissare | deciso (fase 0) |
-| Lint e formato | ruff (`ruff check` e `ruff format`, senza black), versione da fissare | deciso (fase 0) |
-| Warehouse | PostgreSQL, versione da fissare | deciso (fase 0) |
-| Vector database | pgvector dentro PostgreSQL | deciso (fase 0) |
-| Embeddings | sentence-transformers, modello da scegliere | da decidere (fase 1, passaggio 1.7) |
-| LLM | Ollama, modello da scegliere | da decidere (fase 1, passaggio 1.7) |
-| Data lake | Object storage con API S3. MinIO community non è più mantenuto: alternative SeaweedFS o Garage. Il codice usa l'API S3, così il backend si cambia solo da configurazione | da decidere (fase 2) |
-| Trasformazione | PySpark in Docker | deciso |
-| Livello curated | dbt in PostgreSQL oppure solo Spark e SQL | da decidere (fase 3) |
-| Qualità del dato | pytest e test di dbt, oppure Great Expectations | da decidere (fase 3) |
-| Orchestrazione | Airflow in Docker Compose | deciso |
-| API | FastAPI, Pydantic | deciso |
-| CI/CD | GitHub Actions | deciso |
-| Streaming | Redpanda oppure Kafka | da decidere (fase 7, se resta tempo) |
-| Infrastruttura | Terraform, solo `validate` fino alla fase 8 | fase 7, se resta tempo |
+| Languages | Python 3.11+, SQL | decided |
+| Python environment | uv, version to pin | decided (phase 0) |
+| Lint and format | ruff (`ruff check` and `ruff format`, no black), version to pin | decided (phase 0) |
+| Warehouse | PostgreSQL, version to pin | decided (phase 0) |
+| Vector database | pgvector inside PostgreSQL | decided (phase 0) |
+| Embeddings | sentence-transformers, model to choose | to decide (phase 1, step 1.7) |
+| LLM | Ollama, model to choose | to decide (phase 1, step 1.7) |
+| Data lake | Object storage with an S3 API. MinIO community is no longer maintained: alternatives SeaweedFS or Garage. The code uses the S3 API, so the backend changes only through configuration | to decide (phase 2) |
+| Transformation | PySpark in Docker | decided |
+| Curated layer | dbt in PostgreSQL, or Spark and SQL only | to decide (phase 3) |
+| Data quality | pytest and dbt tests, or Great Expectations | to decide (phase 3) |
+| Orchestration | Airflow in Docker Compose | decided |
+| API | FastAPI, Pydantic | decided |
+| CI/CD | GitHub Actions | decided |
+| Streaming | Redpanda or Kafka | to decide (phase 7, if time allows) |
+| Infrastructure | Terraform, only `validate` until phase 8 | phase 7, if time allows |
 
-## Convenzioni
+## Conventions
 
-- **Lingua:** codice, commenti, commit, README e documentazione tecnica in inglese. Le note in `docs/learning/` e `docs/interview.md` possono essere in italiano. Con me comunica in italiano.
-- **Python:** ruff per lint e formato, type hints sulle funzioni pubbliche, `logging` al posto di `print`.
-- **Test:** pytest; ogni modulo nuovo ha almeno un test; suite verde prima di ogni commit.
-- **Commit:** piccoli, nel formato `tipo: descrizione` (`feat`, `fix`, `docs`, `test`, `chore`, `refactor`).
-- **Branch e PR:** un branch per fase (`phase-N`), aperto da `main` all'inizio della fase, e una sola pull request alla fine della fase. Dentro il branch, un commit per ogni lavorazione, così un singolo passaggio si può annullare. La PR si unisce con un **merge commit**, mai squash né rebase (D16): `git revert <commit>` annulla un passaggio, `git revert -m 1 <merge>` annulla l'intera fase.
-- **Configurazione:** nessun valore fisso nel codice; dipendenze con versioni fissate.
-- **Docker:** immagini leggere, nessun segreto nelle immagini.
+- **Language:** everything in the repository is in English: code, comments, commits, pull requests, README and every document in `docs/`, study notes included. Communicate with me in Italian.
+- **Python:** ruff for lint and format, type hints on public functions, `logging` instead of `print`.
+- **Tests:** pytest; every new module has at least one test; green suite before every commit.
+- **Commits:** small, in the format `type: description` (`feat`, `fix`, `docs`, `test`, `chore`, `refactor`).
+- **Branches and PRs:** one branch per phase (`phase-N`), opened from `main` at the start of the phase, and a single pull request at the end of the phase. Inside the branch, one commit per piece of work, so a single step can be undone. The PR is merged with a **merge commit**, never squash or rebase (D16): `git revert <commit>` undoes a step, `git revert -m 1 <merge>` undoes the whole phase.
+- **Configuration:** no hard-coded values in the code; dependencies with pinned versions.
+- **Docker:** light images, no secrets in images.
 
-## Comandi
+## Commands
 
-Target del `Makefile` (GNU Make, dentro WSL2). Tutti usano `uv run`, quindi le versioni fissate in `uv.lock`:
+`Makefile` targets (GNU Make, inside WSL2). They all use `uv run`, so the versions pinned in `uv.lock`:
 
-- `make setup`: crea `.venv` da `uv.lock` (`uv sync --locked`) e installa il hook di pre-commit
-- `make lint`: `ruff check .` e `ruff format --check .`, senza modificare i file (è quello che esegue la CI)
-- `make format`: corregge con `ruff check --fix .` e riformatta con `ruff format .`
-- `make test`: esegue tutta la suite pytest
-- Singolo test: `uv run pytest tests/test_file.py::nome_test`
-- `make gutenberg-catalog`: scarica il catalogo CSV di Gutenberg in `$DATA_DIR/raw/gutenberg/<data>/`
-- `make gutenberg-texts`: scarica i testi dei libri di `ingestion/rag_books.csv` in `$DATA_DIR/raw/gutenberg/<data>/texts/`
+- `make setup`: creates `.venv` from `uv.lock` (`uv sync --locked`) and installs the pre-commit hook
+- `make lint`: `ruff check .` and `ruff format --check .`, without changing files (what the CI runs)
+- `make format`: fixes with `ruff check --fix .` and reformats with `ruff format .`
+- `make test`: runs the whole pytest suite
+- Single test: `uv run pytest tests/test_file.py::test_name`
+- `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`
+- `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
 
-I comandi Python caricano `.env` con python-dotenv (le variabili già impostate nella shell vincono), sia con `make` sia con `python -m`: copiare `.env.example` in `.env` prima dei comandi che scaricano dati.
+The Python commands load `.env` with python-dotenv (variables already set in the shell win), both with `make` and with `python -m`: copy `.env.example` to `.env` before the commands that download data.
 
-Da aggiungere quando esisteranno i file che servono: `make up` / `make down` (stack Docker Compose, fase 1, passaggio 1.5) e `make run-pipeline` (pipeline completa).
+To add when the files they need exist: `make up` / `make down` (Docker Compose stack, phase 1, step 1.5) and `make run-pipeline` (whole pipeline).
 
-## Struttura del repository
+## Repository structure
 
-Layout `src/`: il codice Python è un pacchetto installato (`literary_data_platform`) e i test lo importano da lì, non dalla cartella corrente.
+`src/` layout: the Python code is an installed package (`literary_data_platform`), and the tests import it from there, not from the current folder.
 
 ```
 src/literary_data_platform/
-  ingestion/   download dump e catalogo, producer e consumer dello streaming
-  transform/   job PySpark e SQL, entity resolution
-  quality/     controlli sulla qualità del dato
-  ai/          chunking, embeddings, retrieval, RAG, text-to-SQL, valutazione
+  ingestion/   dump and catalogue downloads, streaming producer and consumer
+  transform/   PySpark and SQL jobs, entity resolution
+  quality/     data quality checks
+  ai/          chunking, embeddings, retrieval, RAG, text-to-SQL, evaluation
   api/         FastAPI
-dags/          DAG Airflow (sottili: chiamano il codice del pacchetto)
+dags/          Airflow DAGs (thin: they call the package code)
 infra/         Terraform
 tests/
-docs/          documenti di riferimento (vedi sotto)
+docs/          reference documents (see below)
 ```
 
-## Documenti di riferimento
+## Reference documents
 
-Da leggere solo quando servono, non a ogni sessione.
+Read them only when needed, not every session.
 
-- `docs/status.md`: stato attuale (importato in questo file).
-- `docs/roadmap.md`: fasi in ordine di lavoro, passaggi, priorità e checklist. Leggere solo i passaggi della fase in corso.
-- `docs/dataset.md`: fonti, licenze, uso nel progetto e strategia di sottoinsieme.
-- `docs/decisions.md`: scelte tecniche con motivazioni e alternative scartate.
-- `docs/metrics.md`: numeri reali misurati.
-- `docs/learning/fase-N.md`: note di studio per fase, in italiano, scritte da Claude.
-- `docs/interview.md`: domande da colloquio e risposte preparate.
+- `docs/status.md`: current status (imported in this file).
+- `docs/roadmap.md`: phases in working order, steps, priorities and checklists. Read only the steps of the current phase.
+- `docs/dataset.md`: sources, licences, use in the project and subset strategy.
+- `docs/decisions.md`: technical choices with reasons and rejected alternatives.
+- `docs/metrics.md`: real, measured numbers.
+- `docs/learning/phase-N.md`: study notes per phase, written by Claude.
+- `docs/interview.md`: interview questions and prepared answers.
