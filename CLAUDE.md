@@ -108,6 +108,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - Tests marked `integration` use the PostgreSQL of `make up` (a temporary database each) and are skipped when it is not reachable, as in CI; tests marked `data` read the local data lake and are skipped when the files are not there
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
+- `make rag-chunks`: splits the RAG books into chapters and chunks with both strategies into `$DATA_DIR/rag/gutenberg/<date>/chunks.parquet` (needs the `EMBEDDING_MODEL` and `CHUNK_*` settings)
 - `make gutenberg-load`: loads the latest staging snapshot into the `staging` schema of PostgreSQL in one transaction (needs `make up`)
 - `make gutenberg-staging`: cleans the latest raw catalogue and texts into Parquet in `$DATA_DIR/staging/gutenberg/<date>/` (books, authors, bridge tables and `texts.parquet`)
 
