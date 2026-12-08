@@ -103,6 +103,7 @@ Target del `Makefile` (GNU Make, dentro WSL2). Tutti usano `uv run`, quindi le v
 - `make test`: esegue tutta la suite pytest
 - Singolo test: `uv run pytest tests/test_file.py::nome_test`
 - `make gutenberg-catalog`: scarica il catalogo CSV di Gutenberg in `$DATA_DIR/raw/gutenberg/<data>/`
+- `make gutenberg-texts`: scarica i testi dei libri di `ingestion/rag_books.csv` in `$DATA_DIR/raw/gutenberg/<data>/texts/`
 
 I comandi Python caricano `.env` con python-dotenv (le variabili già impostate nella shell vincono), sia con `make` sia con `python -m`: copiare `.env.example` in `.env` prima dei comandi che scaricano dati.
 

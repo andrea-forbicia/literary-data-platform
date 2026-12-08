@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test gutenberg-catalog
+.PHONY: setup lint format test gutenberg-catalog gutenberg-texts
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -28,3 +28,7 @@ test:
 ## Download the Project Gutenberg catalogue into $DATA_DIR/raw/gutenberg/<today>/.
 gutenberg-catalog:
 	uv run python -m literary_data_platform.ingestion.gutenberg
+
+## Download the texts of the RAG books into $DATA_DIR/raw/gutenberg/<today>/texts/.
+gutenberg-texts:
+	uv run python -m literary_data_platform.ingestion.gutenberg_texts
