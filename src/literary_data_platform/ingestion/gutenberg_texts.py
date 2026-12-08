@@ -51,8 +51,9 @@ logger = logging.getLogger(__name__)
 
 BOOKS_FILE_NAME = "rag_books.csv"
 
-# File name suffixes in order of preference (decision D17). By the usual convention,
-# not confirmed by the mirror: "-0" UTF-8, "-8" 8-bit (Latin-1), "" ASCII.
+# File name suffixes in order of preference (decision D17): "-0" UTF-8, "-8" 8-bit,
+# "" ASCII. The "-8" files turned out to be Windows-1252, not Latin-1 (step 1.3):
+# staging decodes them (transform/gutenberg_texts.py); here the bytes are not read.
 TEXT_NAME_SUFFIXES = ("-0", "-8", "")
 
 # Seconds between two requests to the mirror, as in the robot policy example.
