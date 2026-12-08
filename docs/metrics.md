@@ -318,3 +318,28 @@ included), every query unprepared.
 | `fixed` | 100 | 99.70% | 1.13 ms | 20.0 ms |
 | `paragraph` | 40 (default) | 99.10% | 0.72 ms | 20.7 ms |
 | `paragraph` | 100 | 99.60% | 1.08 ms | 20.5 ms |
+
+## Retrieval evaluation (step 1.8.5)
+
+`make rag-eval` on 2026-12-08: the 34 hand-written questions of
+`ai/retrieval_questions.csv` (D30, every evidence sentence checked in its chapter by a
+test), `BAAI/bge-small-en-v1.5`, HNSW with `ef_search` 40 and iterative scan, k = 10. A
+question is a hit at k when one of the first k chunks comes from the chapter that
+answers it; MRR@10 is the mean of 1 / rank of the first such chunk (0 if none). One
+question = 2.9 percentage points. Results per question in
+`rag/gutenberg/2026-12-08/retrieval_eval.csv`; the whole run takes 11.7 s.
+
+| Strategy | Query prefix | Filter | hit@1 | hit@5 | hit@10 | MRR@10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fixed` | no | none | 23.5% | 44.1% | 52.9% | 0.328 |
+| `fixed` | no | right book | 26.5% | 50.0% | 58.8% | 0.365 |
+| `fixed` | yes | none | 23.5% | 47.1% | 52.9% | 0.326 |
+| `fixed` | yes | right book | 26.5% | 50.0% | 61.8% | 0.366 |
+| `paragraph` | no | none | 26.5% | 58.8% | 70.6% | 0.405 |
+| `paragraph` | no | right book | 26.5% | 64.7% | 73.5% | 0.427 |
+| `paragraph` | yes | none | 38.2% | 58.8% | 70.6% | 0.484 |
+| `paragraph` | yes | right book | 38.2% | 64.7% | 79.4% | 0.503 |
+
+Without a filter the first chunk comes from the right book in 82-88% of the questions.
+6 questions are never answered in the first 10 by any configuration (q02 Darcy at the
+assembly, q14, q15, q17, q18, q34).
