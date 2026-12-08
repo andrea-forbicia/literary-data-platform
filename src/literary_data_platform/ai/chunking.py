@@ -26,7 +26,7 @@ Strategies:
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 
 # Character span (start, end) of each token of a text, special tokens excluded.
@@ -59,28 +59,6 @@ class Chunk:
     n_tokens: int
 
 
-def fixed_windows(
-    spans: Sequence[tuple[int, int]], max_tokens: int, overlap: int
-) -> list[tuple[int, int]]:
-    """Token windows ``(first, last + 1)`` of at most ``max_tokens``, overlapping.
-
-    Raises:
-        ValueError: ``overlap`` is not smaller than ``max_tokens``: the windows would
-            never move forward.
-    """
-    if not 0 <= overlap < max_tokens:
-        raise ValueError(f"overlap must be in [0, {max_tokens}), got {overlap}")
-    windows = []
-    first = 0
-    while first < len(spans):
-        last = min(first + max_tokens, len(spans))
-        windows.append((first, last))
-        if last == len(spans):
-            break
-        first = last - overlap
-    return windows
-
-
 def chunk_fixed(text: str, token_spans: TokenSpans, max_tokens: int, overlap: int) -> list[Chunk]:
     """Split ``text`` into windows of ``max_tokens`` tokens overlapping by ``overlap``."""
     return _window_chunks(text, 0, len(text), token_spans, max_tokens, overlap)
@@ -94,16 +72,29 @@ def _window_chunks(
     max_tokens: int,
     overlap: int,
 ) -> list[Chunk]:
-    """Chunks of the token windows over ``text[start:end]``.
+    """Chunks of overlapping token windows over ``text[start:end]``.
 
     A window can start or end inside a word ("innu|merable"): tokenized alone, the
     slice can then give a token or two more than the window had. The window is
     shortened until the slice itself fits, so ``n_tokens`` is always the count of the
     chunk text as the embedding model will see it.
+
+    The next window starts ``overlap`` tokens before the end of the window as it was
+    kept, after any shortening, and at least one token after the start of the previous
+    one. Planning every window in advance would lose the tokens cut from a window
+    shortened by more than ``overlap``: they would be in no chunk.
+
+    Raises:
+        ValueError: ``overlap`` is not in ``[0, max_tokens)``: the windows would never
+            move forward.
     """
+    if not 0 <= overlap < max_tokens:
+        raise ValueError(f"overlap must be in [0, {max_tokens}), got {overlap}")
     spans = token_spans(text[start:end])
-    chunks = []
-    for first, last in fixed_windows(spans, max_tokens, overlap):
+    chunks: list[Chunk] = []
+    first = 0
+    while first < len(spans):
+        last = min(first + max_tokens, len(spans))  # window of tokens first..last-1
         while True:
             chunk_start, chunk_end = start + spans[first][0], start + spans[last - 1][1]
             n_tokens = len(token_spans(text[chunk_start:chunk_end]))
@@ -113,6 +104,9 @@ def _window_chunks(
         chunks.append(
             Chunk(len(chunks), chunk_start, chunk_end, text[chunk_start:chunk_end], n_tokens)
         )
+        if last == len(spans):
+            break
+        first = max(last - overlap, first + 1)
     return chunks
 
 

@@ -6,7 +6,6 @@ from literary_data_platform.ai.chunking import (
     chunk_fixed,
     chunk_paragraphs,
     chunk_text,
-    fixed_windows,
     paragraph_spans,
     sentence_spans,
 )
@@ -24,22 +23,19 @@ def numbered(n: int, start: int = 0) -> str:
 # --- fixed windows --------------------------------------------------------------------
 
 
-def test_fixed_windows_overlap_and_cover_every_token():
-    assert fixed_windows(range(10), max_tokens=4, overlap=1) == [(0, 4), (3, 7), (6, 10)]
+def test_fixed_chunks_of_a_short_text_are_one_chunk():
+    chunks = chunk_fixed(numbered(3), words, max_tokens=4, overlap=1)
+    assert [c.text for c in chunks] == ["w0 w1 w2"]
 
 
-def test_fixed_windows_of_a_short_text_is_one_window():
-    assert fixed_windows(range(3), max_tokens=4, overlap=1) == [(0, 3)]
-
-
-def test_fixed_windows_of_nothing_is_nothing():
-    assert fixed_windows([], max_tokens=4, overlap=1) == []
+def test_fixed_chunks_of_an_empty_text_are_none():
+    assert chunk_fixed("", words, max_tokens=4, overlap=1) == []
 
 
 @pytest.mark.parametrize("overlap", [4, 5, -1])
-def test_fixed_windows_reject_an_overlap_that_never_moves_forward(overlap):
+def test_fixed_chunks_reject_an_overlap_that_never_moves_forward(overlap):
     with pytest.raises(ValueError, match="overlap"):
-        fixed_windows(range(10), max_tokens=4, overlap=overlap)
+        chunk_fixed(numbered(10), words, max_tokens=4, overlap=overlap)
 
 
 def test_chunk_fixed_keeps_the_original_text_and_the_overlap():
@@ -119,18 +115,50 @@ def test_chunk_text_rejects_an_unknown_strategy():
         chunk_text("text", "semantic", words, max_tokens=4, overlap=1)
 
 
-def test_a_window_whose_slice_retokenizes_longer_is_shortened():
-    # A tokenizer like WordPiece: "abcdef" alone is 2 pieces, but as the end of a
-    # window cut after its first piece the slice "x abc" is re-read as "x", "ab", "c".
-    def pieces(text: str) -> list[tuple[int, int]]:
-        spans = []
-        for m in re.finditer(r"\S+", text):
-            for i in range(m.start(), m.end(), 3 if len(m.group()) > 3 else len(m.group())):
-                spans.append((i, min(i + 3, m.end())))
-        if text.endswith("abc"):  # the slice alone splits differently
-            spans[-1:] = [(len(text) - 3, len(text) - 1), (len(text) - 1, len(text))]
-        return spans
+def covers_every_character(text: str, chunks) -> bool:
+    """Every non-space character of ``text`` is inside some chunk."""
+    covered = {i for c in chunks for i in range(c.start, c.end)}
+    return all(i in covered for i, char in enumerate(text) if not char.isspace())
 
-    chunks = chunk_fixed("x abcdef", pieces, max_tokens=2, overlap=0)
+
+def wordpiece_like(text: str) -> list[tuple[int, int]]:
+    """A fake tokenizer like WordPiece: a word re-reads differently when cut.
+
+    Words of up to 3 characters are one token, longer ones pieces of 3 characters:
+    "abcdef" is "abc", "def". But a text ending in "abc" (a word cut after its first
+    piece) reads that ending as "ab", "c": the slice has one token more.
+    """
+    spans = []
+    for m in re.finditer(r"\S+", text):
+        for i in range(m.start(), m.end(), 3 if len(m.group()) > 3 else len(m.group())):
+            spans.append((i, min(i + 3, m.end())))
+    if text.endswith("abc"):
+        spans[-1:] = [(len(text) - 3, len(text) - 1), (len(text) - 1, len(text))]
+    return spans
+
+
+def test_a_window_whose_slice_retokenizes_longer_is_shortened():
+    # "x abcdef" is "x", "abc", "def". The first window "x abc" re-reads as 3 tokens,
+    # over the limit of 2, so it is shortened to "x".
+    chunks = chunk_fixed("x abcdef", wordpiece_like, max_tokens=2, overlap=0)
     assert all(c.n_tokens <= 2 for c in chunks)
-    assert all(len(pieces(c.text)) == c.n_tokens for c in chunks)
+    assert all(len(wordpiece_like(c.text)) == c.n_tokens for c in chunks)
+
+
+def test_the_window_after_a_shortened_one_starts_where_it_really_ended():
+    # The tokens cut from a shortened window must start the next one: planned in
+    # advance, the next window would start at "def" and "abc" would be in no chunk.
+    text = "x abcdef"
+    chunks = chunk_fixed(text, wordpiece_like, max_tokens=2, overlap=0)
+    assert [c.text for c in chunks] == ["x", "abcdef"]
+    assert covers_every_character(text, chunks)
+
+
+def test_a_window_shortened_down_to_the_overlap_still_moves_forward():
+    # "x abc" is shortened to "x", one token. With overlap 1 the next window would
+    # start one token before its end, at "x" again, and be shortened again, forever.
+    # It starts one token further instead, at "abc".
+    text = "x abcdef gh"
+    chunks = chunk_fixed(text, wordpiece_like, max_tokens=2, overlap=1)
+    assert [c.text for c in chunks] == ["x", "abcdef", "def gh"]
+    assert covers_every_character(text, chunks)
