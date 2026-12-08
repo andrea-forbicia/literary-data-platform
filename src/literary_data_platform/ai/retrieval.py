@@ -50,7 +50,7 @@ class Hit:
     rank: int  # 1 = closest
     ebook_id: int
     title: str
-    author: str | None  # first author of the book, if any
+    author: str | None  # first contributor with role Author, if any (not an illustrator)
     chapter_number: int
     chapter_label: str
     chunk_index: int
@@ -127,7 +127,8 @@ def retrieve(
         SELECT n.ebook_id, b.title,
                (SELECT a.name FROM staging.gutenberg_book_authors ba
                 JOIN staging.gutenberg_authors a USING (author_key)
-                WHERE ba.ebook_id = n.ebook_id ORDER BY ba.position LIMIT 1) AS author,
+                WHERE ba.ebook_id = n.ebook_id AND ba.role = 'Author'
+                ORDER BY ba.position LIMIT 1) AS author,
                n.chapter_number, n.chapter_label, n.chunk_index, n.distance, n.text
         FROM nearest AS n
         JOIN staging.gutenberg_books AS b USING (ebook_id)

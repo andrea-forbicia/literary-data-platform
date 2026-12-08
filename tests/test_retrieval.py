@@ -124,7 +124,8 @@ CATALOG_CSV = (
     "Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n"
     '1,Text,1813-01-28,Pride and Prejudice,en,"Austen, Jane, 1775-1817",Fiction,PR,\n'
     '2,Text,1898-01-01,The War of the Worlds,en,"Wells, H. G., 1866-1946",Fiction,PR,\n'
-    '3,Text,1862-01-01,Les Misérables,fr,"Hugo, Victor, 1802-1885",Fiction,PQ,\n'
+    "3,Text,1862-01-01,Les Misérables,fr,"
+    '"Bayard, Émile, 1837-1891 [Illustrator]; Hugo, Victor, 1802-1885",Fiction,PQ,\n'
 )
 N_PER_BOOK = 20
 
@@ -204,6 +205,16 @@ def test_filters_keep_k_rows_from_the_matching_books_only(test_db, tmp_path, fil
         hits = retrieve(connection, vectors[N_PER_BOOK], "paragraph", k=10, filters=filters)
     assert len(hits) == 10
     assert {h.ebook_id for h in hits} == books
+
+
+@pytest.mark.integration
+def test_the_author_cited_is_the_first_with_role_author(test_db, tmp_path):
+    # Book 3 lists its illustrator first: the citation names the author, as the author
+    # filter does, not the first contributor.
+    vectors = load_three_books(test_db, tmp_path)
+    with psycopg.connect(test_db) as connection:
+        hits = retrieve(connection, vectors[2 * N_PER_BOOK], "paragraph", k=1)
+    assert (hits[0].ebook_id, hits[0].author) == (3, "Hugo, Victor")
 
 
 @pytest.mark.integration
