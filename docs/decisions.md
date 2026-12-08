@@ -708,3 +708,23 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   cutting long paragraphs with the fixed window, reuses code but cuts the densest
   paragraphs mid-sentence and makes the two strategies partly identical: rejected.
   A wrong sentence split loses no text, it only moves a cut.
+
+## D28. Chunk embeddings: computed into Parquet, loaded into pgvector afterwards
+
+- **Status:** accepted (step 1.8.3)
+- **Context:** step 1.8.3 embeds the chunks of both strategies (D27), about 26,000
+  texts, with `BAAI/bge-small-en-v1.5` (D3); step 1.8.4 stores them in PostgreSQL
+  with pgvector (D5).
+- **Decision:** write the vectors, normalised to length 1, to
+  `$DATA_DIR/rag/gutenberg/<date>/embeddings.parquet`, keyed like the chunks
+  (strategy, ebook ID, chapter number, chunk index); step 1.8.4 loads them.
+- **Alternatives considered:**
+  - *Compute and write straight into PostgreSQL in one run.* One step less. Rejected:
+    computing and loading get mixed, so a load error means computing everything again;
+    step 1.8.4 disappears as a step of its own; the vectors would exist only in the
+    database.
+- **Consequences:**
+  - Same "one file per layer" pattern as the staging (D19, D24): each step writes a
+    file the next one reads, and each is testable alone.
+  - A schema change in the database reloads the vectors without recomputing them.
+  - One more file on disk (about 40 MB).
