@@ -2,6 +2,7 @@
 
 Update this file at the end of every session.
 
+- **Roadmap (2026-12-08):** the "Understand and explain" checklists were removed from every phase at the user's request; what matters to know is in the study notes `docs/learning/phase-N.md`.
 - **Current phase:** 1 - Gutenberg end to end, on the `phase-1` branch (PR at the end of the phase). On 2026-12-08 the roadmap was reordered: phases only, in the working order of the old slices (table "Old numbering" at the end of `docs/roadmap.md`). On the same day the whole repository was translated into English.
 - **Phase 0:** closed. Decisions D1-D6 in `docs/decisions.md`; the choice of LLM and embeddings (formerly 0.7.3) is step 1.7.
 - **Phase 1, done:**
@@ -30,8 +31,8 @@ Update this file at the end of every session.
   - `embed_chunks --date` for a snapshot without `chunks.parquet` stopped with a traceback: now a clean error, like the other commands (tested).
   - The LLM context check (`prompt_eval_count >= num_ctx`) could never fire: measured on Ollama 0.40.19, a prompt longer than the window is cut to `num_ctx / 2 + 2` tokens and reported with that count. Now the prompt must fit in half the window (D32 update, numbers in `docs/metrics.md`). The cache does not lower the count (doubt of the review withdrawn).
   - Nits: the citation names the first contributor with role Author, as the author filter does (it was the first by position, an illustrator if listed first); the `retrieval.py` docstring says when the `SET LOCAL` settings end inside an outer transaction; `make rag-ask` reads `Q` from the environment, so quotes and backticks in a question no longer break the command or run as commands.
-- **Next step:** a short review, in a new session (rule 7), of the fixes written during the code review (`git diff a767316..19da249`), above all the window loop of `_window_chunks` and the half-window check of `rag.py`; it can also read `ingestion/gutenberg_texts.py` (step 1.3), only skimmed by the code review. Then push `phase-1` (the first run of the CI with PostgreSQL, D33) and open the PR to `main`; the phase 1 quiz when the user asks (the other "Understand and explain" items are ticked only after it).
-- **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). All the "Understand and explain" items of phase 0 are ticked. To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
+- **Next step:** a short review, in a new session (rule 7), of the fixes written during the code review (`git diff a767316..19da249`), above all the window loop of `_window_chunks` and the half-window check of `rag.py`; it can also read `ingestion/gutenberg_texts.py` (step 1.3), only skimmed by the code review. Then push `phase-1` (the first run of the CI with PostgreSQL, D33) and open the PR to `main`; the phase 1 quiz when the user asks.
+- **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.
 - **Open notes:**

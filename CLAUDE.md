@@ -26,7 +26,7 @@ The project is first of all for **learning**: in an interview I must be able to 
 6. **Technical choices:** propose two options with pros and cons and wait for my decision. The criterion is the tool that appears in the job ads I want to answer, not the best tool in absolute terms. After my decision, you update `docs/decisions.md`; you also record measured numbers in `docs/metrics.md`.
 7. **Review:** check correctness, readability, tests and edge cases, and explain the reason for every remark. Code you wrote must be reviewed in a new session, not in the one where you wrote it.
 8. **After every step:** tests and lint green, checkbox ticked in `docs/roadmap.md`, commit on the phase branch. **At the end of a phase:** code review in a new session, then a pull request to `main` that fabdendev reviews. You write the pull request description: what the code does, why it is done this way and the rejected alternatives, step by step. It must be clear enough to use for revision before an interview.
-9. **At the end of a phase, when I ask:** ask me 5 interview questions on the steps of the phase (at least one in English), assess my answers and tell me what to study further. The "Understand and explain" items are ticked only if I answer well without notes.
+9. **At the end of a phase, when I ask:** ask me 5 interview questions on the steps of the phase (at least one in English), assess my answers and tell me what to study further. What I must know about each phase is in its study notes, `docs/learning/phase-N.md`.
 10. Do not add features outside the roadmap and do not invent commands, results or numbers. Real numbers go in `docs/metrics.md`; the README and the CV contain only measured values.
 
 ## Constraints

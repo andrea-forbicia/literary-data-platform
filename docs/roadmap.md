@@ -2,7 +2,7 @@
 
 Read only the steps of the current phase (given in `docs/status.md`).
 
-Legend: `[ ]` to do, `[x]` done. Every phase ends with a verifiable result and is closed only when both checklists ("Build" and "Understand and explain") are complete.
+Legend: `[ ]` to do, `[x]` done. Every phase ends with a verifiable result and is closed when its checklist is complete, study notes in `docs/learning/phase-N.md` included: they hold what is important to know and explain about the phase.
 
 Priority: **[MVP]** comes first and is enough for a presentable project; **[Complete]** makes the project solid; **[Optional]** only if time allows.
 
@@ -32,12 +32,6 @@ Result: a tidy repository with green CI from the first commit and the initial de
   - [x] 0.7.3 Local LLM and embedding model: moved to phase 1 (step 1.7, see D3).
   - [x] 0.7.4 Repository name.
   - [x] 0.7.5 Phase 1 tools: ruff, uv, PostgreSQL with pgvector, compared with the alternatives.
-
-**Understand and explain**
-- [x] What a container is and why Docker makes the project reproducible.
-- [x] What CI is and what my GitHub Action checks.
-- [x] Why I use branches, pull requests and small commits even when working alone.
-- [x] Why I chose Open Library and Gutenberg, and what makes combining them interesting.
 - [x] Note `docs/learning/phase-0.md` written.
 
 ## Phase 1 - Gutenberg end to end [MVP]
@@ -63,15 +57,6 @@ This phase has no Spark, Airflow, object storage or Open Library: the scripts ar
   - [x] 1.8.5 Retrieve the chunks most similar to the question, with metadata filters (author, language, book).
   - [x] 1.8.6 Prompt for the local LLM that uses only the retrieved chunks and cites book and chapter.
 - [x] 1.9 Tests with pytest on download, cleaning and loading.
-
-**Understand and explain**
-- [ ] Why I store the raw data without changing it.
-- [ ] What idempotence is and how I guarantee it in the ingestion.
-- [ ] Answer: "What happens if the download stops halfway?"
-- [ ] What an embedding is and what cosine similarity measures.
-- [ ] How RAG works step by step, and why it is used instead of fine-tuning.
-- [ ] Pros and cons of the chunking strategies I tried.
-- [ ] What hallucinations are and how I reduce them (grounding, citations, "I don't know" answers).
 - [x] Note `docs/learning/phase-1.md` written.
 
 ## Phase 2 - Open Library, Spark and data lake [MVP]
@@ -103,17 +88,6 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
 - [ ] 2.10 Write sample analytical queries (for example most read authors, ratings by decade of publication).
 - [ ] 2.11 Record the choices in the README: partitions, format, data model.
 - [ ] 2.12 Tests with pytest on the download and the transformations, with a small sample.
-
-**Understand and explain**
-- [ ] Difference between object storage, file system and database, and why the data lake uses object storage.
-- [ ] Spark architecture: driver, executors, partitions.
-- [ ] Lazy evaluation: difference between transformations and actions.
-- [ ] What a shuffle is and why it slows jobs down; what a broadcast join is.
-- [ ] Why a gzip file is not splittable and what it means for Spark.
-- [ ] Why I use Spark even though these volumes do not strictly need it, and which simpler tools would be enough.
-- [ ] Why Parquet and not CSV or JSON for the staging and curated layers.
-- [ ] Curated data model: tables, keys and relations (able to draw it on a whiteboard).
-- [ ] Answer: "How do you handle dates and dirty data entered by users?"
 - [ ] Note `docs/learning/phase-2.md` written.
 
 ## Phase 3 - Entity resolution, quality and evaluation [MVP: 3.1-3.3 | Complete: 3.4-3.10]
@@ -153,14 +127,6 @@ Result: the two sources are linked with measured precision and recall, the pipel
   - [ ] 3.10.2 Retrieval metric: for each question on the texts, is the right chunk among the first k retrieved? Compute it for each chunking strategy.
   - [ ] 3.10.3 Answer metric: write the scoring criterion before computing it, then apply it.
   - [ ] 3.10.4 Record the results in `docs/metrics.md`.
-
-**Understand and explain**
-- [ ] How my entity resolution works, what precision and recall measure, my values and how I would improve them.
-- [ ] Data quality dimensions: completeness, validity, uniqueness, consistency, freshness.
-- [ ] Difference between tests on code (unit tests) and tests on data.
-- [ ] Where to put the checks in the pipeline and why.
-- [ ] Answer: "How do you notice that this month's snapshot is wrong before it reaches the users?"
-- [ ] Answer: "How do you measure whether the assistant answers correctly?", with the results of the chunking strategies.
 - [ ] Note `docs/learning/phase-3.md` written.
 
 ## Phase 4 - Orchestration [MVP]
@@ -175,13 +141,6 @@ Result: pipelines that start on their own, each at the pace of its source, and c
 - [ ] 4.6 Incremental indexing: an Airflow task adds only the new books to the vector database.
 - [ ] 4.7 A CI test that checks the DAGs import without errors.
 - [ ] 4.8 In the README, a section "How it would run on Cloud Composer" (same DAGs, managed environment), without deploying it.
-
-**Understand and explain**
-- [ ] Airflow concepts: DAG, task, operator, scheduler, executor.
-- [ ] Why tasks must be idempotent.
-- [ ] What a backfill is and what the `catchup` parameter does.
-- [ ] How information passes between tasks and why large data is not passed with XCom.
-- [ ] Answer: "How do you re-run the pipeline for the snapshot of three months ago?"
 - [ ] Note `docs/learning/phase-4.md` written.
 
 ## Phase 5 - API, containers and CI/CD [Complete]
@@ -197,13 +156,6 @@ Result: a service that starts with one command and can be shown live, with image
 - [ ] 5.4 Minimal interface (Streamlit or a simple page) for the demo.
 - [ ] 5.5 API tests with pytest and TestClient.
 - [ ] 5.6 GitHub Actions: lint, tests, Docker image build.
-
-**Understand and explain**
-- [ ] REST principles, HTTP methods and status codes I use.
-- [ ] What Pydantic does and what happens with invalid input.
-- [ ] How containers communicate in the Docker Compose network.
-- [ ] Difference between CI and CD.
-- [ ] Answer: "How do I start everything from scratch on another machine?"
 - [ ] Note `docs/learning/phase-5.md` written.
 
 ## Phase 6 - Documentation and interview [Complete]
@@ -246,14 +198,6 @@ Result: one or more extra pieces, chosen among streaming, text-to-SQL and infras
   - [ ] 7.4.2 Validate with `terraform validate`, without applying. `terraform plan` with the Google provider may need credentials: in the CI only `validate`.
   - [ ] 7.4.3 Run the check in the CI.
 - [ ] 7.5 Document in the README how Terraform would be used (`apply`) and how everything would be shut down (`destroy`).
-
-**Understand and explain**
-- [ ] Difference between batch and streaming, and when each one makes sense.
-- [ ] Kafka concepts: topic, partition, offset, consumer group; what "at least once" means.
-- [ ] Risks of text-to-SQL and how I mitigated them.
-- [ ] Advantages of infrastructure as code over the console.
-- [ ] Terraform cycle: `init`, `plan`, `apply`, `destroy`; what the state is and why it must be kept safe.
-- [ ] Answer: "Why do you use Terraform if the project runs locally?"
 - [ ] Note `docs/learning/phase-7.md` written.
 
 ## Phase 8 - GCP extension [Optional]
@@ -270,11 +214,6 @@ Only after phase 6 and with my explicit confirmation before creating any resourc
 - [ ] 8.7 Authentication from GitHub to GCP with Workload Identity Federation, without keys.
 - [ ] 8.8 Apply Terraform and, at the end of the trial, run `terraform destroy` to leave no resources running.
 - [ ] 8.9 Update README and CV with what really runs on GCP.
-
-**Understand and explain**
-- [ ] Differences between the local version and the GCP one, and what I had to change in the code.
-- [ ] How I kept costs under control.
-- [ ] Least privilege applied to service accounts.
 - [ ] Note `docs/learning/phase-8.md` written.
 
 ## Old numbering
