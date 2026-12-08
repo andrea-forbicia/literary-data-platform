@@ -486,3 +486,27 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Output path follows the raw snapshot it comes from (D12):
     `$DATA_DIR/staging/gutenberg/<date>/`. Each run overwrites its own output, so
     running it twice on the same raw gives the same result.
+
+## D20. Gutenberg staging model: bridge tables for many-to-many fields
+
+- **Status:** accepted (step 1.4)
+- **Context:** in the catalogue a book can have several authors, subjects and
+  bookshelves, each column a single string with values separated by `; `. An author
+  packs name and years together (`Jefferson, Thomas, 1743-1826`). The staging output
+  feeds the relational warehouse (PostgreSQL) and, later, entity resolution against
+  Open Library, which works on authors.
+- **Decision:** normalise the many-to-many fields: `books` (one row per book),
+  `authors` (one row per distinct author) and `book_authors` (book-author pairs).
+  Subjects and bookshelves follow the same pattern.
+- **Alternatives considered:**
+  - *List columns in a single `books` file.* Simpler, one file, and Parquet stores
+    lists natively. Rejected: in PostgreSQL lists become arrays or JSONB, awkward to
+    query ("all books by Dickens" needs `unnest` or `ANY`); the same author is repeated
+    in every book with no identity of its own; text-to-SQL works better on flat tables
+    joined by keys.
+- **Consequences:**
+  - "All books by an author" is two joins, the textbook many-to-many pattern.
+  - Each author needs a key. The first version uses the normalised author string (name
+    plus years): two spellings of the same person stay two authors, an edge case to
+    measure and document.
+  - More files and more code than a single table.
