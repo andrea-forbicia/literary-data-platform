@@ -510,3 +510,24 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     plus years): two spellings of the same person stay two authors, an edge case to
     measure and document.
   - More files and more code than a single table.
+
+## D21. Gutenberg staged texts: one Parquet table
+
+- **Status:** accepted (step 1.4.2)
+- **Context:** the 21 raw texts (D17) differ in encoding (UTF-8, some with a BOM, and
+  Windows-1252 for the `-8` files), line endings (CRLF or LF) and boilerplate: the
+  recent curated files hold only the `*** START/END OF ... ***` markers, the older ones
+  also a header before START and the licence after END. Staging removes all this and
+  must store the clean texts for chunking (step 1.7) and for quality checks.
+- **Decision:** one Parquet file, `texts.parquet`, one row per book, in the staging
+  folder of the snapshot. Next to the text it stores how it was cleaned: source file,
+  encoding, BOM, line endings, characters removed before START and after END.
+- **Alternatives considered:**
+  - *One cleaned `.txt` file per book (UTF-8, LF).* Readable in any editor and easy to
+    check by eye. Rejected: the cleaning metadata would need a separate file to keep
+    aligned with 21 others, and the format would differ from the rest of the staging
+    (D19).
+- **Consequences:**
+  - Same format as the catalogue staging; chunking and Spark read one file.
+  - The cleaning metadata is data that quality checks can query.
+  - To look at a text you need pandas, not an editor.
