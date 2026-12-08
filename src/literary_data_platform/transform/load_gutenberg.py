@@ -101,30 +101,32 @@ def rows(frame: pd.DataFrame, columns: Sequence[str]) -> Iterator[tuple[Any, ...
         yield tuple(None if _is_missing(value) else value for value in row)
 
 
-def table_columns(cursor: psycopg.Cursor[Any], table: str) -> list[str]:
-    """Columns of ``staging.<table>`` in the database, in their order."""
+def table_columns(cursor: psycopg.Cursor[Any], table: str, schema: str = SCHEMA) -> list[str]:
+    """Columns of ``<schema>.<table>`` in the database, in their order."""
     cursor.execute(
         "SELECT column_name FROM information_schema.columns "
         "WHERE table_schema = %s AND table_name = %s ORDER BY ordinal_position",
-        (SCHEMA, table),
+        (schema, table),
     )
     return [column for (column,) in cursor.fetchall()]
 
 
-def copy_table(cursor: psycopg.Cursor[Any], table: str, frame: pd.DataFrame) -> None:
-    """Send ``frame`` to ``staging.<table>`` with COPY, after checking the columns.
+def copy_table(
+    cursor: psycopg.Cursor[Any], table: str, frame: pd.DataFrame, schema: str = SCHEMA
+) -> None:
+    """Send ``frame`` to ``<schema>.<table>`` with COPY, after checking the columns.
 
     Raises:
         LoadError: the table and the Parquet file do not have the same columns.
     """
-    columns = table_columns(cursor, table)
+    columns = table_columns(cursor, table, schema)
     if sorted(columns) != sorted(frame.columns):
         raise LoadError(
-            f"{SCHEMA}.{table} has columns {columns}, the Parquet file has "
-            f"{list(frame.columns)}: update the DDL or the staging"
+            f"{schema}.{table} has columns {columns}, the Parquet file has "
+            f"{list(frame.columns)}: update the DDL or the input file"
         )
     statement = sql.SQL("COPY {} ({}) FROM STDIN").format(
-        sql.Identifier(SCHEMA, table),
+        sql.Identifier(schema, table),
         sql.SQL(", ").join(sql.Identifier(column) for column in columns),
     )
     with cursor.copy(statement) as copy:

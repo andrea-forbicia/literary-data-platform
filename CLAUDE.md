@@ -110,6 +110,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
 - `make rag-chunks`: splits the RAG books into chapters and chunks with both strategies into `$DATA_DIR/rag/gutenberg/<date>/chunks.parquet` (needs the `EMBEDDING_MODEL` and `CHUNK_*` settings)
 - `make rag-embeddings`: embeds the chunks (GPU if PyTorch sees one) into `$DATA_DIR/rag/gutenberg/<date>/embeddings.parquet`; the first run downloads the model into the Hugging Face cache
+- `make rag-load`: loads chunks and embeddings into `rag.chunks` with HNSW indexes, in one transaction (needs `make up` and `make gutenberg-load` first; reload it after every `make gutenberg-load`, which drops its foreign key); `uv run python -m literary_data_platform.ai.load_rag --recall 200` also measures recall@10 against exact search
 - `make gutenberg-load`: loads the latest staging snapshot into the `staging` schema of PostgreSQL in one transaction (needs `make up`)
 - `make gutenberg-staging`: cleans the latest raw catalogue and texts into Parquet in `$DATA_DIR/staging/gutenberg/<date>/` (books, authors, bridge tables and `texts.parquet`)
 

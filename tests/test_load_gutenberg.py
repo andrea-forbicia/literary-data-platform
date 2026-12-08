@@ -8,16 +8,13 @@ reachable server (for example in CI) they are skipped.
 
 import gzip
 import re
-import uuid
 from datetime import date
 
 import pandas as pd
 import psycopg
 import pytest
-from psycopg import sql
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.conninfo import conninfo_to_dict
 
-from literary_data_platform.config import load_env_file, postgres_conninfo
 from literary_data_platform.ingestion.gutenberg import catalog_path
 from literary_data_platform.transform.gutenberg_catalog import (
     build_tables,
@@ -120,29 +117,6 @@ def test_main_fails_without_postgres_settings(tmp_path, caplog):
 
 
 # --- integration tests ----------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def server_conninfo():
-    load_env_file()
-    try:
-        conninfo = postgres_conninfo()
-        with psycopg.connect(conninfo, connect_timeout=2):
-            pass
-    except Exception as exc:  # no settings or no server: skip, do not fail
-        pytest.skip(f"PostgreSQL not available: {exc}")
-    return conninfo
-
-
-@pytest.fixture
-def test_db(server_conninfo):
-    """Conninfo of a new empty database, dropped after the test."""
-    name = f"test_{uuid.uuid4().hex[:12]}"
-    with psycopg.connect(server_conninfo, autocommit=True) as admin:
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-    yield make_conninfo(server_conninfo, dbname=name)
-    with psycopg.connect(server_conninfo, autocommit=True) as admin:
-        admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
 
 
 def env_for(conninfo: str, data_dir) -> dict[str, str]:
