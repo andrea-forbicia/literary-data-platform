@@ -142,3 +142,28 @@ Row counts made in the database after the load (`count(*)`); sizes with
 | Peak memory of the loader (maximum resident set size) | 398 MB |
 | Size of the `staging` schema (tables, indexes, TOAST) | 82 MB |
 | Size of the database | 90 MB |
+
+## First SQL query on the catalogue: top English authors
+
+`transform/sql/queries/top_english_authors.sql`, run on 2026-12-08 with `psql` in the
+Compose container on the staging loaded the same day (step 1.6). Entries of type
+`Text`, role `Author`, English among the languages, placeholders excluded.
+
+| Rank | Author | Born | Died | English books |
+| --- | --- | --- | --- | --- |
+| 1 | Lytton, Edward Bulwer Lytton, Baron | 1803 | 1873 | 218 |
+| 2 | Shakespeare, William | 1564 | 1616 | 183 |
+| 3 | Ebers, Georg | 1837 | 1898 | 165 |
+| 4 | Twain, Mark | 1835 | 1910 | 158 |
+| 5 | Tuttle, W. C. (Wilbur C.) | 1883 | 1969 | 148 |
+| 6 | Oliphant, Mrs. (Margaret) | 1828 | 1897 | 142 |
+| 7 | Kingston, William Henry Giles | 1814 | 1880 | 134 |
+| 8 | Parker, Gilbert | 1862 | 1932 | 134 |
+| 9 | Fenn, George Manville | 1831 | 1909 | 130 |
+| 10 | Balzac, Honoré de | 1799 | 1850 | 124 |
+
+| Measure | Value |
+| --- | --- |
+| Query time (`\timing` in psql, no indexes beyond the keys) | 118 ms |
+| Placeholder authors that ranked first without the exclusion | Various 3,653; Anonymous 784 |
+| Book-author pairs of the placeholders, all roles (Various, Anonymous, Unknown) | 4,004; 964; 152 |

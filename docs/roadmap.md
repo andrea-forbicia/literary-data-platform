@@ -53,7 +53,7 @@ This phase has no Spark, Airflow, object storage or Open Library: the scripts ar
   - [x] 1.4.1 Clean the catalogue (authors, languages, subjects).
   - [x] 1.4.2 Separate the text of the book from the Project Gutenberg header and footer.
 - [x] 1.5 PostgreSQL with pgvector in Docker Compose, with the `make up` and `make down` targets.
-- [ ] 1.6 Load catalogue and texts into PostgreSQL and write an SQL query on the catalogue with a real result.
+- [x] 1.6 Load catalogue and texts into PostgreSQL and write an SQL query on the catalogue with a real result.
 - [ ] 1.7 Choose the local LLM and the embedding model (D3).
 - [ ] 1.8 Minimal RAG:
   - [ ] 1.8.1 Decide what to index: texts of the Gutenberg books, with author, title and chapter as metadata.
