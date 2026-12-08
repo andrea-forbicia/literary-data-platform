@@ -264,3 +264,26 @@ strategies, on CPU.
 | Wall-clock time of `make rag-chunks` | 32.0 s |
 | Peak memory | 1.13 GB |
 | Size of `.venv` after installing sentence-transformers (torch with CUDA) | 5.8 GB |
+
+## Embeddings of the RAG chunks (step 1.8.3)
+
+`make rag-embeddings` on 2026-12-08 with `BAAI/bge-small-en-v1.5`
+(sentence-transformers 6.3.0, torch 2.15.0+cu132), batch size 64, vectors normalised,
+on the RTX 4060 Ti. Run time of the encoding from the command's log; wall-clock time
+and memory with `/usr/bin/time -v` (it includes loading Python, the model and the
+files). The checks on a random sample of 500 chunks (`random_state=7`) were made after
+the run in a separate Python session.
+
+| Measure | Value |
+| --- | --- |
+| Chunks embedded (both strategies) | 25,980 |
+| Dimension, type | 384, float32 |
+| Vector length (norm), min / max | 0.9999999 / 1.0000001 |
+| Encoding time on the GPU | 49.1 s (529 chunks/s) |
+| Wall-clock time of the command | 1 min 21 s |
+| Peak memory of the process (RAM) | 1.98 GB |
+| Peak GPU memory allocated by PyTorch (500-chunk sample, batch 64) | 422 MiB |
+| Size of `embeddings.parquet` | 40.6 MB |
+| Same 500 chunks again on the GPU: largest difference of a value | 1.5e-7 |
+| 500 chunks on the GPU / on the CPU | 1.18 s (424/s) / 12.85 s (39/s) |
+| CPU against GPU: largest difference of a value | 7.5e-7 |
