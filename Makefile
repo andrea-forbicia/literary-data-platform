@@ -33,6 +33,7 @@ gutenberg-catalog:
 gutenberg-texts:
 	uv run python -m literary_data_platform.ingestion.gutenberg_texts
 
-## Stage the latest raw Gutenberg catalogue into $DATA_DIR/staging/gutenberg/<date>/ (Parquet).
+## Stage the latest raw Gutenberg catalogue and texts into $DATA_DIR/staging/gutenberg/<date>/ (Parquet).
 gutenberg-staging:
 	uv run python -m literary_data_platform.transform.gutenberg_catalog
+	uv run python -m literary_data_platform.transform.gutenberg_texts
