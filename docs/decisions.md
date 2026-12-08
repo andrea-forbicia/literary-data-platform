@@ -64,6 +64,10 @@ not deleted.
     harder to check by hand.
   - Ebook IDs and availability are not fixed yet: they are verified against the
     Gutenberg catalogue in step 1.4.
+- **Update (2026-12-08):** the list has 21 titles, all in the catalogue. Ebook IDs:
+  Austen 1342, 158, 105, 121; Dickens 1400, 98, 730, 786; Doyle 244, 2097, 2852;
+  Wells 35, 36, 5230; Twain 74, 76, 1837; Gissing 4313; Oliphant 41286;
+  Riddell 8602; Braddon 8954. Where a title has several editions, the rule is D15.
 
 ## D3. Local LLM and embedding model: postponed
 
@@ -350,3 +354,35 @@ not deleted.
     example `/opt/airflow/data`).
   - Whoever clones the repository must check `DATA_DIR` in `.env`; the `~` form works
     unchanged if the repository is in the same place.
+
+## D15. Gutenberg edition for a title with duplicates: the lowest ebook ID
+
+- **Status:** accepted (step 1.4, piece 2)
+- **Context:** the catalogue downloaded on 2026-12-08 contains all 21 titles of D2,
+  but four of them have more than one complete English edition in a single file:
+  *Pride and Prejudice* (1342, 42671), *The Hound of the Baskervilles* (2852, 3070),
+  *Oliver Twist* (730, 46675) and *Adventures of Huckleberry Finn* (76, 32325).
+  Twain's novels also exist split into parts (7100-7107, 7154-7162, 7193-7200).
+- **Decision:** among the English editions with the whole book in one file, take the
+  lowest ebook ID: 1342, 2852, 730 and 76. The ID is assigned when a book enters
+  Project Gutenberg, so the lowest one is the first transcription published there,
+  not the oldest printed edition: the catalogue does not say which printed edition a
+  transcription comes from.
+- **Alternatives considered:**
+  - *Choose by hand after reading the texts.* It could pick the cleanest text for the
+    chunking, but it is a judgement that cannot be reproduced and does not scale when
+    the list grows.
+  - *Compare both editions on measurable criteria* (completeness, noise such as
+    `[Illustration]` markers, footnotes and editorial notes). More defensible, but it
+    needs the texts of both editions before the choice.
+  - *Opinions from blogs and readers.* They discuss printed editions, not Gutenberg
+    transcriptions, so they cannot be linked to an ebook ID.
+- **Consequences:**
+  - One deterministic rule, easy to apply in code when the subset grows.
+  - The chosen edition may contain more noise than the other one: the text cleaning
+    of slice 1 has to handle it.
+  - The editions left out are real duplicates inside Gutenberg, a test case for the
+    duplicate rule of the entity resolution (slice 3).
+  - The order of IDs follows `Issued` closely but not strictly: on the whole
+    catalogue the date goes down in 2,416 of 79,768 consecutive pairs. For the four
+    titles above the lower ID is also the earlier one.
