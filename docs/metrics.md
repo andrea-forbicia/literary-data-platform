@@ -101,3 +101,17 @@ Staging of the 21 texts of the 2026-12-08 snapshot, run on 2026-12-08 with
 | Staged texts with a CR, a BOM or a replacement character (U+FFFD) | 0 |
 | Staged texts that still start with a "Produced by" credit line | 3 |
 | Staged texts that still contain an "End of Project Gutenberg's ..." line before END | 4 |
+
+## PostgreSQL in Docker Compose
+
+Step 1.5, measured on 2026-12-08 on the development machine.
+
+| Measure | Value |
+| --- | --- |
+| Image `pgvector/pgvector:1.0.0-pg18` (uncompressed size, `docker image ls`) | 690 MB |
+| Server version (`select version()`) | PostgreSQL 18.7 |
+| pgvector version (`pg_extension`) | 1.0.0 |
+| First `make up` until healthy (image pull and database initialisation included) | 35.5 s |
+| `make up` until healthy with the image and volume already present | 5.8 s |
+| Memory of the idle container (`docker stats`) | 24.7 MiB |
+| Memory visible to Docker in WSL2 (`docker stats`, no `.wslconfig`) | 15.5 GiB |
