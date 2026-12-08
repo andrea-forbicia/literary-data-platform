@@ -41,4 +41,5 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 testpaths = ["tests"]
 markers = [
     "integration: needs the PostgreSQL of make up; skipped when it is not reachable",
+    "data: reads the local data lake ($DATA_DIR); skipped when the files are not there",
 ]

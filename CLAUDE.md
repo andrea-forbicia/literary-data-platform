@@ -105,7 +105,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make up`: starts PostgreSQL with pgvector (`compose.yaml`) and waits until it is healthy; needs the `POSTGRES_*` variables in `.env`
 - `make down`: stops and removes the containers; the data volume `literary-data-platform_postgres-data` is kept
 - Single test: `uv run pytest tests/test_file.py::test_name`
-- Tests marked `integration` use the PostgreSQL of `make up` (a temporary database each) and are skipped when it is not reachable, as in CI
+- Tests marked `integration` use the PostgreSQL of `make up` (a temporary database each) and are skipped when it is not reachable, as in CI; tests marked `data` read the local data lake and are skipped when the files are not there
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
 - `make gutenberg-load`: loads the latest staging snapshot into the `staging` schema of PostgreSQL in one transaction (needs `make up`)
