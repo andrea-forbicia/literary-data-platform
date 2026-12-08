@@ -29,3 +29,23 @@ module on the decompressed file.
 
 The second run of `make gutenberg-catalog` on the same day skipped the download
 (idempotence on the real file).
+
+## Project Gutenberg texts of the RAG books
+
+Snapshot `raw/gutenberg/2026-12-08/texts/`, downloaded on 2026-12-08 with
+`make gutenberg-texts` from the main collection of the PGLAF mirror (D17). Checks made
+in Python on the raw bytes.
+
+| Measure | Value |
+| --- | --- |
+| Books | 21 of 21 stored |
+| Total size | 12,131,880 bytes |
+| Smallest / largest | 181,575 bytes (35, *The Time Machine*) / 1,151,316 bytes (41286, *Miss Marjoribanks*) |
+| Duration of the first run | 3 min 0 s (2 s pause between requests, 23 requests) |
+| Second run on the same day | 0 downloaded, 21 already present, no request |
+| File names | 19 `<id>-0.txt`; 2 `<id>-8.txt` (8602, 8954): `-0.txt` missing, `404` |
+| `-0.txt` files that decode as UTF-8 | 19 of 19 |
+| `-8.txt` files that decode as UTF-8 | 0 of 2 (8-bit bytes: 3 in 8602, 780 in 8954) |
+| Files starting with a UTF-8 byte order mark | 5 (74, 786, 1837, 4313, 5230) |
+| Files with Windows line endings (CRLF) | 9 of 21 |
+| Files with the `*** START` and `*** END` markers | 21 of 21 |

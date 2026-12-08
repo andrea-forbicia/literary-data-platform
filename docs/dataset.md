@@ -33,6 +33,12 @@ The numbers are indicative (2026 snapshot): measure the real values and record t
 - Measured on the snapshot of 2026-12-08 (details in `docs/metrics.md`): 79,769 records in 91,015 physical lines, 10,943 titles with a line break, 7 values of `Type` (not only `Text`), 165 records without authors.
 - The same title can have several editions, and some books are also split into parts (for example Twain's novels): the choice of edition is D15.
 
+**Project Gutenberg texts (downloaded on 2026-12-08)**
+- The mirror has two collections (*Mirroring How-To*): the main one, "manually curated", in folders built from the digits of the ID (`1/3/4/1342/`, `9/98/`, `0/1/`), and the generated one (`cache/epub/<id>/`), rebuilt by a converter. The project uses the main one (D17).
+- File names: `<id>-0.txt` for 19 of the 21 books, `<id>-8.txt` for 8602 and 8954 (8602 also has `8602.txt`).
+- Encoding, checked on the bytes: every `-0.txt` is valid UTF-8; the two `-8.txt` files are not. In 8954 the byte `0x97` appears: in Latin-1 it is an invisible control character, in Windows-1252 it is the em dash `—`. So the `-8` files must be decoded as Windows-1252, not as Latin-1: with Latin-1 the dashes would silently become control characters. To confirm in staging (step 1.4).
+- Other differences between files: 5 start with a UTF-8 byte order mark (BOM), 9 use Windows line endings (CRLF). All 21 have the `*** START` and `*** END` markers that delimit the book (step 1.4.2).
+
 **Consequences for the transformation**
 - A `.gz` file is not splittable: Spark reads it in a single partition. Right after reading, an explicit repartition and the conversion to Parquet are needed.
 

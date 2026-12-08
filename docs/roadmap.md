@@ -48,7 +48,7 @@ In questa fase non ci sono Spark, Airflow, object storage né Open Library: gli 
 **Costruire**
 - [x] 1.1 Documentare la fonte: regole d'uso di Project Gutenberg, mirror, colonne e frequenze di aggiornamento del catalogo (`docs/dataset.md`).
 - [x] 1.2 Download del catalogo CSV da un mirror, salvato così com'è in `raw/gutenberg/<data dello snapshot>/` (D11, D12).
-- [ ] 1.3 Download dei testi dei libri di D2 da un mirror (ebook ID in D2 e D15).
+- [x] 1.3 Download dei testi dei libri di D2 da un mirror (ebook ID in D2 e D15).
 - [ ] 1.4 Staging di Gutenberg con Python semplice:
   - [ ] 1.4.1 Pulire il catalogo (autori, lingue, soggetti).
   - [ ] 1.4.2 Separare il testo del libro da intestazione e piè di pagina di Project Gutenberg.
