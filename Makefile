@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test up down gutenberg-catalog gutenberg-texts gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval
+.PHONY: setup lint format test up down gutenberg-catalog gutenberg-texts gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -65,3 +65,7 @@ rag-load:
 ## Evaluate the retrieval on the hand-written questions (needs make rag-load).
 rag-eval:
 	uv run python -m literary_data_platform.ai.evaluate_retrieval
+
+## Answer a question with the RAG: make rag-ask Q="What does Darcy say about Elizabeth?"
+rag-ask:
+	uv run python -m literary_data_platform.ai.rag "$(Q)"
