@@ -49,3 +49,31 @@ in Python on the raw bytes.
 | Files starting with a UTF-8 byte order mark | 5 (74, 786, 1837, 4313, 5230) |
 | Files with Windows line endings (CRLF) | 9 of 21 |
 | Files with the `*** START` and `*** END` markers | 21 of 21 |
+
+## Project Gutenberg catalogue staging
+
+Staging of the 2026-12-08 catalogue snapshot, run on 2026-12-08 with
+`make gutenberg-staging` (step 1.4.1, D18-D20). Output in
+`staging/gutenberg/2026-12-08/`, six Parquet files. Time and memory measured with
+`/usr/bin/time -v`; counts made with pandas on the Parquet files.
+
+| Measure | Value |
+| --- | --- |
+| Wall-clock time | 4.3 s |
+| Peak memory (maximum resident set size) | 354 MB |
+| Size on disk of the six files | 10 MB |
+| `books` rows | 79,769 |
+| `book_authors` rows | 110,522 |
+| Distinct author strings in the raw `Authors` column (with role) | 40,844 |
+| `authors` rows (distinct name and years, role removed) | 36,958 |
+| Authors with a birth or death year | 28,864 |
+| Authors with only a period (`active ...`) | 266 |
+| Authors with no years | 7,828 |
+| Authors with uncertain years (`?`) | 969 |
+| Authors with a year before Christ | 57 |
+| Book-author pairs by role | Author 80,473; Illustrator 10,078; Translator 7,313; Editor 7,194 |
+| Same author twice in one book with different roles | 32 pairs |
+| `book_languages` rows | 79,997 |
+| `book_subjects` rows | 186,598 |
+| `book_bookshelves` rows | 206,269 |
+| Books with a subtitle (second line of `Title`) | 10,913 |
