@@ -593,3 +593,26 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - One transaction: a failed load rolls back and readers see the previous data, never
     an empty or partial table.
   - More code than `to_sql`: one `CREATE TABLE` per table.
+
+## D25. Warehouse DDL in `.sql` files inside the package
+
+- **Status:** accepted (step 1.6)
+- **Context:** D24 creates the warehouse tables with hand-written DDL. It can live in
+  `.sql` files or in Python strings next to the loading code.
+- **Decision:** `.sql` files shipped with the package (`transform/sql/`), read and run
+  by the loader. Each file drops and recreates its tables inside the load transaction:
+  PostgreSQL DDL is transactional, so a failed run rolls back the schema change too,
+  and the tables always match the file. This also empties them, so it replaces the
+  `TRUNCATE` of D24.
+- **Alternatives considered:**
+  - *SQL strings in the Python code.* One file, DDL next to the load. Rejected: SQL in
+    strings has no highlighting and is harder to read, the schema can only be found by
+    reading code, and it gets messy as the warehouse grows.
+- **Consequences:**
+  - The schema reads as documentation, can be run by hand with `psql`, and has the
+    same shape the SQL models of phase 3 will have.
+  - Table and column names live in two places (Parquet and SQL): a unit test checks
+    that the tables match, and the loader checks the columns against
+    `information_schema` before copying.
+  - Dropping a table takes an exclusive lock until commit: readers wait during the
+    load (seconds here), then see the new data.
