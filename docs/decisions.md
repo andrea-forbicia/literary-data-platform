@@ -778,3 +778,27 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - The right chapter is verified, not assumed, and every case can be explained.
   - Small set: one question is about 3 percentage points, so small differences
     between options are noise and are reported as such.
+
+## D31. RAG retrieval configuration: `paragraph` chunks with the bge query prefix
+
+- **Status:** accepted (step 1.8.5)
+- **Context:** step 1.8.5 measured both chunking strategies (D27), with and without the
+  bge query prefix and the book filter, on the 34 questions of D30 (numbers in
+  `docs/metrics.md`, "Retrieval evaluation"). The RAG of step 1.8.6 needs one setting.
+- **Decision:** retrieve `paragraph` chunks, with the query prefix
+  "Represent this sentence for searching relevant passages: " before the question.
+  Filters (book, author, language) only when the question names them.
+- **Alternatives considered:**
+  - *`fixed` chunks.* Rejected: hit@10 52.9% against 70.6% without filter, about 6
+    questions out of 34, more than the noise of a set this small. A window cut at a
+    token count splits scenes and dialogue; a paragraph carries a whole idea.
+  - *`paragraph` without the prefix.* Same hit@10 (70.6%), but the right chapter comes
+    first less often: hit@1 26.5% against 38.2% (4 questions), MRR 0.405 against 0.484.
+    The first chunks matter most, because they are the ones the LLM reads.
+- **Consequences:**
+  - The `fixed` chunks stay in `rag.chunks` and in the evaluation, to compare future
+    changes (reranking, another model) against both.
+  - About 3 questions in 10 still have no chunk of the right chapter in the top 10
+    (6 never found by any configuration, q02 Darcy at the assembly included). The
+    answer of 1.8.6 must say when the chunks do not contain the answer instead of
+    inventing one.
