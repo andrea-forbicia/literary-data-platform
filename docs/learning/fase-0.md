@@ -35,7 +35,7 @@ Il classico problema è "sul mio PC funziona": versioni diverse di Python, di Po
 
 ### Nel progetto
 
-Nella fase 0 Docker è solo installato (passo 0.3); il primo `docker-compose.yml`, con PostgreSQL e pgvector, arriva nella tappa 2 della fetta 1. Regole già fissate nel `CLAUDE.md`:
+Nella fase 0 Docker è solo installato (passo 0.3); il primo `docker-compose.yml`, con PostgreSQL e pgvector, arriva nella fase 1 (passaggio 1.5). Regole già fissate nel `CLAUDE.md`:
 - immagini leggere e con versione fissata (mai `latest`, che cambia nel tempo e rompe la riproducibilità);
 - nessun segreto nelle immagini: password e chiavi solo da variabili d'ambiente e `.env`, che è ignorato da git;
 - dati e volumi nel filesystem di WSL2, mai sotto `/mnt/c`, che è molto più lento.
@@ -140,7 +140,7 @@ Perché tutti e due: il pre-commit dà un riscontro immediato, ma si può saltar
 
 Le due fonti si completano: Open Library sa *di cosa parla* un libro (autore, edizioni, soggetti, valutazioni), Gutenberg ha *il testo*. Collegarle permette, per esempio, di rispondere a una domanda sul catalogo e poi citare un passaggio del testo.
 
-Il collegamento però non è dato: non c'è una chiave comune affidabile. Va costruito con l'**entity resolution** (fetta 3): abbinare titolo e autore con un matching approssimato, gestendo varianti ("Twain, Mark" contro "Mark Twain"), sottotitoli e i molti duplicati di Open Library. Si misura con due numeri:
+Il collegamento però non è dato: non c'è una chiave comune affidabile. Va costruito con l'**entity resolution** (fase 3): abbinare titolo e autore con un matching approssimato, gestendo varianti ("Twain, Mark" contro "Mark Twain"), sottotitoli e i molti duplicati di Open Library. Si misura con due numeri:
 - **precisione:** quanti abbinamenti trovati sono giusti;
 - **recall:** quanti libri di Gutenberg restano senza abbinamento pur avendone uno in Open Library.
 

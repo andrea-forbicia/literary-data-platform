@@ -21,18 +21,18 @@ Il progetto serve prima di tutto a **imparare**: a colloquio devo saper spiegare
 1. **Chi scrive il codice.** Tutto il codice lo scrivi tu; io non scrivo codice a mano. Il mio lavoro è capire ogni parte e ogni scelta abbastanza bene da spiegarla a colloquio.
 2. **Spiegami passo passo quello che fai.** Per ogni pezzo: cosa fa, perché è fatto così, quali alternative c'erano e cosa succede nei casi limite (per esempio "cosa succede se rilanci due volte?", "perché Parquet qui?"). Insisti di più sui pezzi che a colloquio chiedono di disegnare o spiegare alla lavagna: modello dei dati e query SQL, trasformazioni Spark (per esempio la normalizzazione delle date), punteggio e soglia dell'entity resolution, chunking e retrieval del RAG, controlli di qualità. Quando aiuta a capire, rompi qualcosa apposta e mostrami cosa succede.
 3. **Domande:** una per volta, mai un elenco.
-4. **Una fetta e un passaggio alla volta**, nell'ordine delle fette indicato in `docs/roadmap.md`. Leggi solo i passaggi della fetta in corso.
-5. **Prima di ogni fetta o di uno strumento nuovo:** spiegami in poche righe i concetti nuovi, indicami la documentazione ufficiale da leggere (20-30 minuti al massimo) e segnala le scelte aperte.
+4. **Una fase e un passaggio alla volta**, nell'ordine indicato in `docs/roadmap.md`. Leggi solo i passaggi della fase in corso.
+5. **Prima di ogni fase o di uno strumento nuovo:** spiegami in poche righe i concetti nuovi, indicami la documentazione ufficiale da leggere (20-30 minuti al massimo) e segnala le scelte aperte.
 6. **Scelte tecniche:** proponi due opzioni con pro e contro e aspetta la mia decisione. Il criterio è lo strumento che compare negli annunci a cui voglio rispondere, non lo strumento migliore in assoluto. Dopo la mia decisione, aggiorni tu `docs/decisions.md`; i numeri misurati li annoti tu in `docs/metrics.md`.
 7. **Review:** controlla correttezza, leggibilità, test e casi limite, e spiega il perché di ogni osservazione. Il codice che hai scritto tu va rivisto in una sessione nuova, non in quella in cui l'hai scritto.
 8. **Dopo ogni passaggio:** test e lint verdi, casella spuntata in `docs/roadmap.md`, commit. La descrizione di ogni pull request la scrivi tu, in inglese: cosa fa il codice, perché è fatto così e le alternative scartate. Deve essere abbastanza chiara da poterla usare per ripassare prima di un colloquio.
-9. **A fine fetta, quando te lo chiedo:** fammi 5 domande da colloquio sui passaggi della fetta (almeno una in inglese), valuta le risposte e dimmi cosa approfondire. Le voci "Capire e saper spiegare" si spuntano solo se rispondo bene senza appunti.
+9. **A fine fase, quando te lo chiedo:** fammi 5 domande da colloquio sui passaggi della fase (almeno una in inglese), valuta le risposte e dimmi cosa approfondire. Le voci "Capire e saper spiegare" si spuntano solo se rispondo bene senza appunti.
 10. Non aggiungere funzionalità fuori dalla roadmap e non inventare comandi, risultati o numeri. I numeri reali vanno in `docs/metrics.md`; nel README e nel CV solo valori misurati.
 
 ## Vincoli
 
-- **Costo zero e local-first.** Tutto gira in locale con strumenti open source. Il cloud (GCP, free tier) è solo nella fase 9, opzionale.
-- **Piccolo e finito prima di grande.** Prima una versione sottile ma completa dall'inizio alla fine (fetta 1), poi uno strumento nuovo per volta. Tagliare è meglio che lasciare a metà.
+- **Costo zero e local-first.** Tutto gira in locale con strumenti open source. Il cloud (GCP, free tier) è solo nella fase 8, opzionale.
+- **Piccolo e finito prima di grande.** Prima una versione sottile ma completa dall'inizio alla fine (fase 1), poi uno strumento nuovo per volta. Tagliare è meglio che lasciare a metà.
 - **Solo dati pubblici.** Niente dati di clienti, di datori di lavoro o personali.
 - **Rispetto delle fonti.** Dump mensili per Open Library, file di catalogo e mirror per Project Gutenberg. Mai scraping dei siti né chiamate massive alle API.
 - **Sottoinsieme prima, volume dopo.** Si sviluppa su un campione piccolo e si allarga solo quando la pipeline funziona.
@@ -67,21 +67,21 @@ Quando una scelta è fatta, sostituire le alternative con la sola scelta e la ve
 | Livello | Strumento | Stato |
 | --- | --- | --- |
 | Linguaggi | Python 3.11+, SQL | deciso |
-| Ambiente Python | uv, versione da fissare | deciso (fetta 1) |
-| Lint e formato | ruff (`ruff check` e `ruff format`, senza black), versione da fissare | deciso (fetta 1) |
-| Warehouse | PostgreSQL, versione da fissare | deciso (fetta 1) |
-| Vector database | pgvector dentro PostgreSQL | deciso (fetta 1) |
-| Embeddings | sentence-transformers, modello da scegliere | da decidere (fetta 1, tappa 3) |
-| LLM | Ollama, modello da scegliere | da decidere (fetta 1, tappa 3) |
-| Data lake | Object storage con API S3. MinIO community non è più mantenuto: alternative SeaweedFS o Garage. Il codice usa l'API S3, così il backend si cambia solo da configurazione | da decidere (fetta 2) |
+| Ambiente Python | uv, versione da fissare | deciso (fase 0) |
+| Lint e formato | ruff (`ruff check` e `ruff format`, senza black), versione da fissare | deciso (fase 0) |
+| Warehouse | PostgreSQL, versione da fissare | deciso (fase 0) |
+| Vector database | pgvector dentro PostgreSQL | deciso (fase 0) |
+| Embeddings | sentence-transformers, modello da scegliere | da decidere (fase 1, passaggio 1.7) |
+| LLM | Ollama, modello da scegliere | da decidere (fase 1, passaggio 1.7) |
+| Data lake | Object storage con API S3. MinIO community non è più mantenuto: alternative SeaweedFS o Garage. Il codice usa l'API S3, così il backend si cambia solo da configurazione | da decidere (fase 2) |
 | Trasformazione | PySpark in Docker | deciso |
-| Livello curated | dbt in PostgreSQL oppure solo Spark e SQL | da decidere (fetta 3) |
-| Qualità del dato | pytest e test di dbt, oppure Great Expectations | da decidere (fetta 3) |
+| Livello curated | dbt in PostgreSQL oppure solo Spark e SQL | da decidere (fase 3) |
+| Qualità del dato | pytest e test di dbt, oppure Great Expectations | da decidere (fase 3) |
 | Orchestrazione | Airflow in Docker Compose | deciso |
 | API | FastAPI, Pydantic | deciso |
 | CI/CD | GitHub Actions | deciso |
-| Streaming | Redpanda oppure Kafka | da decidere (dopo la fetta 4, se resta tempo) |
-| Infrastruttura | Terraform, solo `validate` fino alla fase 9 | dopo la fetta 4, se resta tempo |
+| Streaming | Redpanda oppure Kafka | da decidere (fase 7, se resta tempo) |
+| Infrastruttura | Terraform, solo `validate` fino alla fase 8 | fase 7, se resta tempo |
 
 ## Convenzioni
 
@@ -106,7 +106,7 @@ Target del `Makefile` (GNU Make, dentro WSL2). Tutti usano `uv run`, quindi le v
 
 I comandi Python caricano `.env` con python-dotenv (le variabili già impostate nella shell vincono), sia con `make` sia con `python -m`: copiare `.env.example` in `.env` prima dei comandi che scaricano dati.
 
-Da aggiungere quando esisteranno i file che servono: `make up` / `make down` (stack Docker Compose, fetta 1 tappa 2) e `make run-pipeline` (pipeline completa).
+Da aggiungere quando esisteranno i file che servono: `make up` / `make down` (stack Docker Compose, fase 1, passaggio 1.5) e `make run-pipeline` (pipeline completa).
 
 ## Struttura del repository
 
@@ -130,7 +130,7 @@ docs/          documenti di riferimento (vedi sotto)
 Da leggere solo quando servono, non a ogni sessione.
 
 - `docs/status.md`: stato attuale (importato in questo file).
-- `docs/roadmap.md`: ordine delle fette, fasi, passaggi, priorità e checklist. Leggere solo i passaggi della fetta in corso.
+- `docs/roadmap.md`: fasi in ordine di lavoro, passaggi, priorità e checklist. Leggere solo i passaggi della fase in corso.
 - `docs/dataset.md`: fonti, licenze, uso nel progetto e strategia di sottoinsieme.
 - `docs/decisions.md`: scelte tecniche con motivazioni e alternative scartate.
 - `docs/metrics.md`: numeri reali misurati.

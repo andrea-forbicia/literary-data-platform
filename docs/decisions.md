@@ -5,12 +5,15 @@ Architecture Decision Record: context, decision, alternatives considered, conseq
 New decisions are appended at the end; a decision that changes is marked as superseded,
 not deleted.
 
+Step and phase numbers follow the roadmap reordered on 2026-12-08; the old numbers are
+mapped in `docs/roadmap.md` (section "Vecchia numerazione").
+
 ## D1. Starting subset: English-language fiction, about 1800-1930
 
 - **Status:** accepted (step 0.7.1)
 - **Context:** both sources are far too large to work on in full, and the project
   develops on a small sample first. The subset has to give enough overlap between
-  Project Gutenberg and Open Library for the entity resolution (slice 3), and texts
+  Project Gutenberg and Open Library for the entity resolution (phase 3), and texts
   that a RAG pipeline can index and be evaluated on.
 - **Decision:** start with English-language fiction published roughly between 1800
   and 1930.
@@ -24,7 +27,7 @@ not deleted.
     has many candidate matches to measure.
   - English-only embedding and language models are acceptable (see D3).
   - Any reviewer can judge the demo answers.
-  - Less original dataset; Italian texts can be added in a later slice if time allows.
+  - Less original dataset; Italian texts can be added in a later phase if time allows.
 
 ## D2. Books for the RAG: a mix designed to test the system
 
@@ -63,7 +66,7 @@ not deleted.
   - Choosing the books took more effort, and answers on lesser-known titles are
     harder to check by hand.
   - Ebook IDs and availability are not fixed yet: they are verified against the
-    Gutenberg catalogue in step 1.4.
+    Gutenberg catalogue in step 1.4 (now step 1.2).
 - **Update (2026-12-08):** the list has 21 titles, all in the catalogue. Ebook IDs:
   Austen 1342, 158, 105, 121; Dickens 1400, 98, 730, 786; Doyle 244, 2097, 2852;
   Wells 35, 36, 5230; Twain 74, 76, 1837; Gissing 4313; Oliphant 41286;
@@ -71,10 +74,10 @@ not deleted.
 
 ## D3. Local LLM and embedding model: postponed
 
-- **Status:** postponed to stage 3 of slice 1 (step 0.7.3)
+- **Status:** postponed to phase 1, step 1.7 (was step 0.7.3)
 - **Context:** the development laptop cannot run local LLMs; the choice depends on
   the desktop PC's GPU memory and on the language of the texts.
-- **Decision:** decide in stage 3 of slice 1. Because of D1, an English-only
+- **Decision:** decide in phase 1, step 1.7. Because of D1, an English-only
   embedding model is acceptable.
 - **Update (2026-11-27):** the laptop is no longer used. Development runs only on
   the desktop PC, whose RTX 4060 Ti has 16 GB of VRAM (checked with `nvidia-smi`).
@@ -93,7 +96,7 @@ not deleted.
 - **Consequences:** the name signals the main role; the AI part is stated in the
   first line of the README and in the GitHub repository description.
 
-## D5. Slice 1 tools: ruff, uv, PostgreSQL with pgvector
+## D5. Phase 1 tools: ruff, uv, PostgreSQL with pgvector
 
 - **Status:** accepted (step 0.7.5)
 
@@ -130,11 +133,11 @@ not deleted.
 
 ### PostgreSQL with pgvector as warehouse and vector store
 
-- **Context:** slice 1 needs a warehouse (raw, staging, curated) and a vector index
+- **Context:** phase 1 needs a warehouse (raw, staging, curated) and a vector index
   for the RAG, running locally at zero cost.
 - **Decision:** PostgreSQL with the pgvector extension, which adds the `vector` type,
   vector distance operators and approximate indexes (HNSW, IVFFlat). The PostgreSQL
-  version is pinned in stage 2 of slice 1.
+  version is pinned in phase 1, step 1.5.
 - **Alternatives considered:**
   - *DuckDB as warehouse.* Columnar, embedded and very fast on aggregations and
     Parquet, but it runs inside a single process, so concurrent writers and readers
@@ -165,7 +168,7 @@ not deleted.
 
 ## D7. HTTP client for downloads: `requests`
 
-- **Status:** accepted (step 1.4)
+- **Status:** accepted (old step 1.4, now 1.2)
 - **Context:** ingestion downloads the Gutenberg catalogue and a few text files, later
   the Open Library dumps. Downloads are sequential and deliberately slow (polite
   access), and large files must be streamed to disk.
@@ -181,7 +184,7 @@ not deleted.
 
 ## D8. Retry with backoff: our own loop around the whole download
 
-- **Status:** accepted (step 1.4)
+- **Status:** accepted (old step 1.4, now 1.2)
 - **Context:** a streamed download can fail in two places: when the request is made
   (timeout, 429, 5xx) or halfway through, while the body is being read in chunks.
   Sources can also ask the client to wait: on 2026-11-17 every Gutenberg page answered
@@ -202,7 +205,7 @@ not deleted.
 
 ## D9. Mocking HTTP in tests: `responses`
 
-- **Status:** accepted (step 1.4)
+- **Status:** accepted (old step 1.4, now 1.2)
 - **Context:** download code must be tested without real network calls, which would
   be slow, flaky and would hit the real sources on every CI run.
 - **Decision:** the `responses` library (development dependency), with its ordered
@@ -218,7 +221,7 @@ not deleted.
 
 ## D10. Concurrent downloads of the same file: exclusive `flock` on a lock file
 
-- **Status:** accepted (step 1.4, review of the downloader)
+- **Status:** accepted (old step 1.4, now 1.2; review of the downloader)
 - **Context:** the `.part` name is fixed, so two runs downloading the same file at the
   same time (an Airflow retry started while the first try is still alive, or two
   backfills) write into the same file. The review reproduced it with a slow local
@@ -244,31 +247,31 @@ not deleted.
   - The same review added `fsync` before the rename, so that after a power cut a file
     with its final name is still a whole file.
 
-## D11. Gutenberg metadata for slice 1: the CSV catalogue only
+## D11. Gutenberg metadata for phase 1: the CSV catalogue only
 
-- **Status:** accepted (step 1.4, piece 2)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2)
 - **Context:** Project Gutenberg publishes its catalogue in several bulk files. On the
   PGLAF mirror (`https://gutenberg.pglaf.org/cache/epub/feeds/`, 2026-11-27) the CSV
   `pg_catalog.csv.gz` is 5.6 MB (21 MB uncompressed, dated 2026-11-08), and the RDF
-  archive `rdf-files.tar.bz2` is 127 MB (dated 2026-11-15). Slice 1 needs the catalogue
-  to find the ebook IDs of the 20 books of D2 and for one SQL query in stage 2.
-- **Decision:** download only `pg_catalog.csv.gz` in slice 1.
+  archive `rdf-files.tar.bz2` is 127 MB (dated 2026-11-15). Phase 1 needs the catalogue
+  to find the ebook IDs of the 20 books of D2 and for one SQL query (step 1.6).
+- **Decision:** download only `pg_catalog.csv.gz` in phase 1.
 - **Alternatives considered:**
   - *CSV plus RDF.* Richer metadata (expected, to be checked on the files: agents
     with IDs, separate birth and death years, file formats with URLs, download
     counts), useful later for entity resolution. But it is 20 times larger, holds one
     RDF/XML file per book (over 75,000), and needs an XML parser with namespaces:
-    work that slice 1 does not need.
+    work that phase 1 does not need.
 - **Consequences:**
   - Authors are free text with life dates (`"Jefferson, Thomas, 1743-1826"`), with no
     author ID; multi-valued fields are separated by `"; "`.
   - `Issued` is the date a book entered Project Gutenberg, not its publication year,
     so the 1800-1930 period of D1 can only be estimated from the authors' life dates.
-  - The RDF can be added in slice 3 if entity resolution needs it.
+  - The RDF can be added in phase 3 if entity resolution needs it.
 
 ## D12. Snapshot date in raw paths: the download date
 
-- **Status:** accepted (step 1.4, piece 2)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2)
 - **Context:** raw files are stored by source and snapshot date, for example
   `raw/gutenberg/<date>/pg_catalog.csv.gz`, and the downloader skips a file whose
   final path already exists. The date in the path therefore decides when a new copy is
@@ -292,7 +295,7 @@ not deleted.
   - Runs on different days of an unchanged catalogue store identical copies (5.6 MB
     each). They can be recognised by their SHA-256. The downloader computes it, but
     for now only logs it and returns it in `DownloadResult`: nothing is written to
-    disk. Until the snapshot manifest of steps 1.5-1.6 (slice 2) stores it, staging
+    disk. Until the snapshot manifest of step 2.4 (phase 2) stores it, staging
     has to hash the files again, which takes milliseconds at this size. Corrected
     after the review of PR #10, which found that the first wording promised more
     than the code did.
@@ -301,14 +304,14 @@ not deleted.
     harmless skip.
   - Project Gutenberg keeps no history of its catalogue, so past snapshots cannot be
     backfilled: the code refuses instead of inventing them.
-  - The phase 3 DAG must pass the real date of the run, not its logical date. With many
+  - The phase 4 DAG must pass the real date of the run, not its logical date. With many
     schedules the logical date is the start of the data interval, so even a normal
     weekly run would be refused; check the exact behaviour of the chosen timetable in
-    phase 3. `catchup` makes no sense for this DAG.
+    phase 4. `catchup` makes no sense for this DAG.
 
 ## D13. Loading `.env`: `python-dotenv` in the Python entry points
 
-- **Status:** accepted (step 1.4, piece 2, after the review of PR #10)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2, after the review of PR #10)
 - **Context:** settings come from environment variables (`DATA_DIR`,
   `GUTENBERG_MIRROR_URL`, `HTTP_USER_AGENT`), kept in a `.env` file ignored by git.
   The first version loaded `.env` in the `Makefile` (`-include .env` plus `export`).
@@ -335,7 +338,7 @@ not deleted.
 
 ## D14. `DATA_DIR` must be an absolute path
 
-- **Status:** accepted (step 1.4, piece 2, after the review of PR #10)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2, after the review of PR #10)
 - **Context:** `.env.example` had `DATA_DIR=data`. A relative path is resolved against
   the folder the process starts from: fine with `make` from the repository root, but a
   command started from another folder, or an Airflow worker, would write the data lake
@@ -357,7 +360,7 @@ not deleted.
 
 ## D15. Gutenberg edition for a title with duplicates: the lowest ebook ID
 
-- **Status:** accepted (step 1.4, piece 2)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2)
 - **Context:** the catalogue downloaded on 2026-12-08 contains all 21 titles of D2,
   but four of them have more than one complete English edition in a single file:
   *Pride and Prejudice* (1342, 42671), *The Hound of the Baskervilles* (2852, 3070),
@@ -380,9 +383,9 @@ not deleted.
 - **Consequences:**
   - One deterministic rule, easy to apply in code when the subset grows.
   - The chosen edition may contain more noise than the other one: the text cleaning
-    of slice 1 has to handle it.
+    of phase 1 has to handle it.
   - The editions left out are real duplicates inside Gutenberg, a test case for the
-    duplicate rule of the entity resolution (slice 3).
+    duplicate rule of the entity resolution (phase 3).
   - The order of IDs follows `Issued` closely but not strictly: on the whole
     catalogue the date goes down in 2,416 of 79,768 consecutive pairs. For the four
     titles above the lower ID is also the earlier one.

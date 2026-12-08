@@ -23,7 +23,7 @@ The numbers are indicative (2026 snapshot): measure the real values and record t
 
 **Project Gutenberg catalogue (checked on 2026-11-27, measured on 2026-12-08)**
 - The PGLAF mirror answers: `https://gutenberg.pglaf.org/cache/epub/feeds/`. It holds `pg_catalog.csv.gz` (5,602,458 bytes, `Last-Modified` 2026-11-08), `pg_catalog.csv` (21 MB), `rdf-files.tar.bz2` (127 MB, 2026-11-15), the MARC files and `txt-files.tar.zip` (11 GB). It supports range requests (`Accept-Ranges: bytes`) and returns an `ETag`.
-- Slice 1 uses only the CSV (D11).
+- Phase 1 uses only the CSV (D11).
 - CSV columns: `Text#`, `Type`, `Issued`, `Title`, `Language`, `Authors`, `Subjects`, `LoCC`, `Bookshelves`.
 - Peculiarities seen in the first rows:
   - some quoted fields contain a line break (the title of book 2 spans two lines), so the file must be read with a CSV parser, never line by line;
@@ -37,15 +37,15 @@ The numbers are indicative (2026 snapshot): measure the real values and record t
 - A `.gz` file is not splittable: Spark reads it in a single partition. Right after reading, an explicit repartition and the conversion to Parquet are needed.
 
 **Use in the project**
-- **Project Gutenberg:** full texts for the RAG, and metadata to link the books to the Open Library catalogue. It is the first source (slice 1).
-- **Open Library:** tabular data for the catalogue (authors, works, editions) and for analyses of ratings and reading (slice 2). The reading log and the ratings can feed a simulated stream, only if there is time left after slice 4.
-- **Linking the sources:** match each Gutenberg book to the corresponding Open Library work by title and author (entity resolution with approximate matching, slice 3). It is the most demanding part and the most interesting one to talk about. It must be measured with two numbers:
+- **Project Gutenberg:** full texts for the RAG, and metadata to link the books to the Open Library catalogue. It is the first source (phase 1).
+- **Open Library:** tabular data for the catalogue (authors, works, editions) and for analyses of ratings and reading (phase 2). The reading log and the ratings can feed a simulated stream, only if there is time left (phase 7).
+- **Linking the sources:** match each Gutenberg book to the corresponding Open Library work by title and author (entity resolution with approximate matching, phase 3). It is the most demanding part and the most interesting one to talk about. It must be measured with two numbers:
   - **Precision:** the share of the matches found that are correct (checked by hand on a sample).
   - **Recall:** the share of the Gutenberg books that have a corresponding work in Open Library and were actually matched. The books left without a match, although their work exists, are what recall misses.
   - A rule is also needed for when a book matches several works, because Open Library contains many duplicates.
 
 **Subset strategy**
-1. Slice 1: only Gutenberg, the catalogue and about 20 texts.
-2. Slice 2: Open Library authors and works, filtered by language or genre.
+1. Phase 1: only Gutenberg, the catalogue and about 20 texts.
+2. Phase 2: Open Library authors and works, filtered by language or genre.
 3. Then: editions, ratings and reading log, and a few hundred Gutenberg books.
 4. Finally: a larger volume through backfills, only if the PC can handle it (see the resource budget in `CLAUDE.md`).
