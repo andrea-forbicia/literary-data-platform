@@ -231,3 +231,36 @@ divided by the characters of the staged text; the rest is front matter and headi
 
 Shortest chapters: 643 characters (74, "CONCLUSION"), 939 (5230, chapter VIII, which
 itself says "The eighth chapter is exceedingly brief").
+
+## Chunks of the RAG books (step 1.8.2)
+
+`make rag-chunks` on 2026-12-08, from the 729 chapters of `texts.parquet` of
+2026-12-08 (D26), at most 256 tokens of the `BAAI/bge-small-en-v1.5` tokenizer
+(special tokens excluded), fixed windows overlapping by 32 tokens (D27). Every chunk
+was re-tokenized alone after the build: its count equals `n_tokens` and none is over
+256. "Starts mid-sentence": the first character (after opening quotes) is not a capital
+or digit; "ends mid-sentence": the text does not end with `.`, `!` or `?` (and optional
+closing quotes). Time and memory of the whole command with `/usr/bin/time -v`, both
+strategies, on CPU.
+
+| Measure | `fixed` | `paragraph` |
+| --- | --- | --- |
+| Chunks | 12,616 | 13,364 |
+| Tokens per chunk, 5th / 25th / 50th / 75th / 95th percentile | 224 / 256 / 256 / 256 / 256 | 111 / 185 / 222 / 242 / 254 |
+| Smallest chunk (tokens) | 33 | 7 |
+| Chunks under 64 tokens | 85 | 154 |
+| Tokens in all chunks (overlap included) | 3,149,987 | 2,770,026 |
+| Chunks that start mid-sentence | 85.3% | 0.3% |
+| Chunks that end mid-sentence | 89.8% | 5.4% |
+
+| Measure | Value |
+| --- | --- |
+| Paragraphs in the 729 chapters | 40,706 |
+| Paragraphs over 256 tokens (split into sentences) | 1,288 |
+| Sentences of those paragraphs | 13,610 |
+| Sentences over 256 tokens (cut with the window) | 12 |
+| Characters per token (both strategies) | 4.2 |
+| Fixed windows that re-tokenized longer than the window, before the fix that shortens them (first run) | 240, of which 183 over 256 tokens (at most 257 + 2 special tokens) |
+| Wall-clock time of `make rag-chunks` | 32.0 s |
+| Peak memory | 1.13 GB |
+| Size of `.venv` after installing sentence-transformers (torch with CUDA) | 5.8 GB |
