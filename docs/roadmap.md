@@ -72,7 +72,7 @@ This phase has no Spark, Airflow, object storage or Open Library: the scripts ar
 - [ ] How RAG works step by step, and why it is used instead of fine-tuning.
 - [ ] Pros and cons of the chunking strategies I tried.
 - [ ] What hallucinations are and how I reduce them (grounding, citations, "I don't know" answers).
-- [ ] Note `docs/learning/phase-1.md` written.
+- [x] Note `docs/learning/phase-1.md` written.
 
 ## Phase 2 - Open Library, Spark and data lake [MVP]
 Result: the Open Library dumps reach the data lake, Spark turns them into clean Parquet tables, and the curated layer is loaded into PostgreSQL.
