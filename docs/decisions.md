@@ -5,12 +5,15 @@ Architecture Decision Record: context, decision, alternatives considered, conseq
 New decisions are appended at the end; a decision that changes is marked as superseded,
 not deleted.
 
+Step and phase numbers follow the roadmap reordered on 2026-12-08; the old numbers are
+mapped in `docs/roadmap.md` (section "Old numbering").
+
 ## D1. Starting subset: English-language fiction, about 1800-1930
 
 - **Status:** accepted (step 0.7.1)
 - **Context:** both sources are far too large to work on in full, and the project
   develops on a small sample first. The subset has to give enough overlap between
-  Project Gutenberg and Open Library for the entity resolution (slice 3), and texts
+  Project Gutenberg and Open Library for the entity resolution (phase 3), and texts
   that a RAG pipeline can index and be evaluated on.
 - **Decision:** start with English-language fiction published roughly between 1800
   and 1930.
@@ -24,7 +27,7 @@ not deleted.
     has many candidate matches to measure.
   - English-only embedding and language models are acceptable (see D3).
   - Any reviewer can judge the demo answers.
-  - Less original dataset; Italian texts can be added in a later slice if time allows.
+  - Less original dataset; Italian texts can be added in a later phase if time allows.
 
 ## D2. Books for the RAG: a mix designed to test the system
 
@@ -63,7 +66,7 @@ not deleted.
   - Choosing the books took more effort, and answers on lesser-known titles are
     harder to check by hand.
   - Ebook IDs and availability are not fixed yet: they are verified against the
-    Gutenberg catalogue in step 1.4.
+    Gutenberg catalogue in step 1.4 (now step 1.2).
 - **Update (2026-12-08):** the list has 21 titles, all in the catalogue. Ebook IDs:
   Austen 1342, 158, 105, 121; Dickens 1400, 98, 730, 786; Doyle 244, 2097, 2852;
   Wells 35, 36, 5230; Twain 74, 76, 1837; Gissing 4313; Oliphant 41286;
@@ -71,13 +74,43 @@ not deleted.
 
 ## D3. Local LLM and embedding model: postponed
 
-- **Status:** postponed to stage 3 of slice 1 (step 0.7.3)
+- **Status:** postponed to phase 1, step 1.7 (was step 0.7.3)
 - **Context:** the development laptop cannot run local LLMs; the choice depends on
   the desktop PC's GPU memory and on the language of the texts.
-- **Decision:** decide in stage 3 of slice 1. Because of D1, an English-only
+- **Decision:** decide in phase 1, step 1.7. Because of D1, an English-only
   embedding model is acceptable.
 - **Update (2026-11-27):** the laptop is no longer used. Development runs only on
   the desktop PC, whose RTX 4060 Ti has 16 GB of VRAM (checked with `nvidia-smi`).
+- **Update (2026-12-08), embedding model:** `BAAI/bge-small-en-v1.5` with
+  sentence-transformers (384 dimensions, input up to 512 tokens, English only, which D1
+  allows).
+  - *Alternative considered:* `sentence-transformers/all-MiniLM-L6-v2` (384
+    dimensions), the default of most tutorials and very fast. Rejected: it reads only
+    256 tokens and silently truncates the rest, which would force small chunks and bias
+    the chunking comparison of step 1.8.2; it was trained for sentence similarity more
+    than for retrieval, where bge ranks higher on the MTEB retrieval benchmark.
+  - *Consequences:* the chunk size has a hard ceiling of 512 tokens of this model's
+    tokenizer, to be measured on the real chunks in step 1.8.2; the `vector(384)` column
+    and its HNSW index stay small; the model runs on CPU too.
+  - The LLM is still to choose (step 1.7).
+- **Update (2026-12-08), LLM:** `llama3.1:8b` served by Ollama (0.40.19), Q4 weights,
+  context of 8,192 tokens to start with.
+  - *How it was chosen:* the three models already pulled were run on the same RAG
+    prompt (chapters II and III of *Pride and Prejudice*, about 3,600 tokens; answer
+    only from the sources, cite book and chapter, otherwise "I don't know"), with three
+    questions: one answerable, one number, and one trap whose answer the models know
+    from training but is not in the sources. Numbers in `docs/metrics.md`.
+  - *Alternatives considered:*
+    - `qwen3.5:9b`: same correctness and grounding, more recent, the most consistent
+      citation format. Rejected by a small margin: a little slower and heavier, and
+      less recognised in job ads than Llama.
+    - `gemma4:12b`: fastest generation, but it wrote the citation placeholder
+      literally (`(book, chapter III)`) and uses the most GPU memory (about 9.1 GB).
+  - *Consequences:* about 9 GB of VRAM stay free for a longer context or the embedding
+    model on the GPU. Citation format is made consistent by the prompt of step 1.8.6.
+    The model name will be configuration, so changing it is one line in `.env`. Three
+    questions do not rank models in general: the RAG evaluation will measure answers on
+    a real question set.
 
 ## D4. Repository name: `literary-data-platform`
 
@@ -93,7 +126,7 @@ not deleted.
 - **Consequences:** the name signals the main role; the AI part is stated in the
   first line of the README and in the GitHub repository description.
 
-## D5. Slice 1 tools: ruff, uv, PostgreSQL with pgvector
+## D5. Phase 1 tools: ruff, uv, PostgreSQL with pgvector
 
 - **Status:** accepted (step 0.7.5)
 
@@ -130,11 +163,11 @@ not deleted.
 
 ### PostgreSQL with pgvector as warehouse and vector store
 
-- **Context:** slice 1 needs a warehouse (raw, staging, curated) and a vector index
+- **Context:** phase 1 needs a warehouse (raw, staging, curated) and a vector index
   for the RAG, running locally at zero cost.
 - **Decision:** PostgreSQL with the pgvector extension, which adds the `vector` type,
   vector distance operators and approximate indexes (HNSW, IVFFlat). The PostgreSQL
-  version is pinned in stage 2 of slice 1.
+  version is pinned in phase 1, step 1.5.
 - **Alternatives considered:**
   - *DuckDB as warehouse.* Columnar, embedded and very fast on aggregations and
     Parquet, but it runs inside a single process, so concurrent writers and readers
@@ -165,7 +198,7 @@ not deleted.
 
 ## D7. HTTP client for downloads: `requests`
 
-- **Status:** accepted (step 1.4)
+- **Status:** accepted (old step 1.4, now 1.2)
 - **Context:** ingestion downloads the Gutenberg catalogue and a few text files, later
   the Open Library dumps. Downloads are sequential and deliberately slow (polite
   access), and large files must be streamed to disk.
@@ -181,7 +214,7 @@ not deleted.
 
 ## D8. Retry with backoff: our own loop around the whole download
 
-- **Status:** accepted (step 1.4)
+- **Status:** accepted (old step 1.4, now 1.2)
 - **Context:** a streamed download can fail in two places: when the request is made
   (timeout, 429, 5xx) or halfway through, while the body is being read in chunks.
   Sources can also ask the client to wait: on 2026-11-17 every Gutenberg page answered
@@ -202,7 +235,7 @@ not deleted.
 
 ## D9. Mocking HTTP in tests: `responses`
 
-- **Status:** accepted (step 1.4)
+- **Status:** accepted (old step 1.4, now 1.2)
 - **Context:** download code must be tested without real network calls, which would
   be slow, flaky and would hit the real sources on every CI run.
 - **Decision:** the `responses` library (development dependency), with its ordered
@@ -218,7 +251,7 @@ not deleted.
 
 ## D10. Concurrent downloads of the same file: exclusive `flock` on a lock file
 
-- **Status:** accepted (step 1.4, review of the downloader)
+- **Status:** accepted (old step 1.4, now 1.2; review of the downloader)
 - **Context:** the `.part` name is fixed, so two runs downloading the same file at the
   same time (an Airflow retry started while the first try is still alive, or two
   backfills) write into the same file. The review reproduced it with a slow local
@@ -241,34 +274,42 @@ not deleted.
   - An empty `.lock` file stays next to each downloaded file. Deleting it would let a
     third run lock a new file with the same name while a second one still waits on
     the old one, and two downloads would run at once again.
+- **Update (2026-12-08), lock files in `raw/` (phase 1 code review):** kept next to
+  the data and documented in `docs/dataset.md`, including the locks of names tried and
+  not found (`8954-0.txt.lock`, the mirror answered 404).
+  - *Alternative considered:* move them to `$DATA_DIR/.locks/`, mirroring the path of
+    each file, so that `raw/` holds only source data. Rejected for now: the downloader,
+    already reviewed and merged, would need a lock folder passed by every caller, for
+    a cosmetic gain; and phase 2 moves the data lake to object storage with an S3 API,
+    where `flock` does not exist, so concurrent downloads will be designed again there.
   - The same review added `fsync` before the rename, so that after a power cut a file
     with its final name is still a whole file.
 
-## D11. Gutenberg metadata for slice 1: the CSV catalogue only
+## D11. Gutenberg metadata for phase 1: the CSV catalogue only
 
-- **Status:** accepted (step 1.4, piece 2)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2)
 - **Context:** Project Gutenberg publishes its catalogue in several bulk files. On the
   PGLAF mirror (`https://gutenberg.pglaf.org/cache/epub/feeds/`, 2026-11-27) the CSV
   `pg_catalog.csv.gz` is 5.6 MB (21 MB uncompressed, dated 2026-11-08), and the RDF
-  archive `rdf-files.tar.bz2` is 127 MB (dated 2026-11-15). Slice 1 needs the catalogue
-  to find the ebook IDs of the 20 books of D2 and for one SQL query in stage 2.
-- **Decision:** download only `pg_catalog.csv.gz` in slice 1.
+  archive `rdf-files.tar.bz2` is 127 MB (dated 2026-11-15). Phase 1 needs the catalogue
+  to find the ebook IDs of the 20 books of D2 and for one SQL query (step 1.6).
+- **Decision:** download only `pg_catalog.csv.gz` in phase 1.
 - **Alternatives considered:**
   - *CSV plus RDF.* Richer metadata (expected, to be checked on the files: agents
     with IDs, separate birth and death years, file formats with URLs, download
     counts), useful later for entity resolution. But it is 20 times larger, holds one
     RDF/XML file per book (over 75,000), and needs an XML parser with namespaces:
-    work that slice 1 does not need.
+    work that phase 1 does not need.
 - **Consequences:**
   - Authors are free text with life dates (`"Jefferson, Thomas, 1743-1826"`), with no
     author ID; multi-valued fields are separated by `"; "`.
   - `Issued` is the date a book entered Project Gutenberg, not its publication year,
     so the 1800-1930 period of D1 can only be estimated from the authors' life dates.
-  - The RDF can be added in slice 3 if entity resolution needs it.
+  - The RDF can be added in phase 3 if entity resolution needs it.
 
 ## D12. Snapshot date in raw paths: the download date
 
-- **Status:** accepted (step 1.4, piece 2)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2)
 - **Context:** raw files are stored by source and snapshot date, for example
   `raw/gutenberg/<date>/pg_catalog.csv.gz`, and the downloader skips a file whose
   final path already exists. The date in the path therefore decides when a new copy is
@@ -292,7 +333,7 @@ not deleted.
   - Runs on different days of an unchanged catalogue store identical copies (5.6 MB
     each). They can be recognised by their SHA-256. The downloader computes it, but
     for now only logs it and returns it in `DownloadResult`: nothing is written to
-    disk. Until the snapshot manifest of steps 1.5-1.6 (slice 2) stores it, staging
+    disk. Until the snapshot manifest of step 2.4 (phase 2) stores it, staging
     has to hash the files again, which takes milliseconds at this size. Corrected
     after the review of PR #10, which found that the first wording promised more
     than the code did.
@@ -301,14 +342,14 @@ not deleted.
     harmless skip.
   - Project Gutenberg keeps no history of its catalogue, so past snapshots cannot be
     backfilled: the code refuses instead of inventing them.
-  - The phase 3 DAG must pass the real date of the run, not its logical date. With many
+  - The phase 4 DAG must pass the real date of the run, not its logical date. With many
     schedules the logical date is the start of the data interval, so even a normal
     weekly run would be refused; check the exact behaviour of the chosen timetable in
-    phase 3. `catchup` makes no sense for this DAG.
+    phase 4. `catchup` makes no sense for this DAG.
 
 ## D13. Loading `.env`: `python-dotenv` in the Python entry points
 
-- **Status:** accepted (step 1.4, piece 2, after the review of PR #10)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2, after the review of PR #10)
 - **Context:** settings come from environment variables (`DATA_DIR`,
   `GUTENBERG_MIRROR_URL`, `HTTP_USER_AGENT`), kept in a `.env` file ignored by git.
   The first version loaded `.env` in the `Makefile` (`-include .env` plus `export`).
@@ -335,7 +376,7 @@ not deleted.
 
 ## D14. `DATA_DIR` must be an absolute path
 
-- **Status:** accepted (step 1.4, piece 2, after the review of PR #10)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2, after the review of PR #10)
 - **Context:** `.env.example` had `DATA_DIR=data`. A relative path is resolved against
   the folder the process starts from: fine with `make` from the repository root, but a
   command started from another folder, or an Airflow worker, would write the data lake
@@ -357,7 +398,7 @@ not deleted.
 
 ## D15. Gutenberg edition for a title with duplicates: the lowest ebook ID
 
-- **Status:** accepted (step 1.4, piece 2)
+- **Status:** accepted (old step 1.4, now 1.2; piece 2)
 - **Context:** the catalogue downloaded on 2026-12-08 contains all 21 titles of D2,
   but four of them have more than one complete English edition in a single file:
   *Pride and Prejudice* (1342, 42671), *The Hound of the Baskervilles* (2852, 3070),
@@ -380,9 +421,482 @@ not deleted.
 - **Consequences:**
   - One deterministic rule, easy to apply in code when the subset grows.
   - The chosen edition may contain more noise than the other one: the text cleaning
-    of slice 1 has to handle it.
+    of phase 1 has to handle it.
   - The editions left out are real duplicates inside Gutenberg, a test case for the
-    duplicate rule of the entity resolution (slice 3).
+    duplicate rule of the entity resolution (phase 3).
   - The order of IDs follows `Issued` closely but not strictly: on the whole
     catalogue the date goes down in 2,416 of 79,768 consecutive pairs. For the four
     titles above the lower ID is also the earlier one.
+
+## D16. Git workflow: one branch and one pull request per phase, merged with a merge commit
+
+- **Status:** accepted (2026-12-08, when the roadmap was reordered into phases)
+- **Context:** until phase 1 every piece of work had its own branch and pull request
+  (PR #1-#12), merged with a merge commit except PR #8 (squash). The reviewer,
+  fabdendev, prefers to check one phase at a time, and the owner wants to be able to
+  undo a single step without undoing the rest.
+- **Decision:** one branch per phase (`phase-N`), one commit per step or fix inside it,
+  and one pull request at the end of the phase, merged into `main` with a merge commit.
+- **Alternatives considered:**
+  - *Squash merge* (used once, for PR #8): one clean commit per PR, but a whole phase would
+    become a single commit on `main`, and a single step could no longer be reverted.
+  - *Rebase merge*: linear history with every commit kept, but no single commit stands
+    for the phase, so undoing a phase means reverting all its commits, and the commits
+    on `main` get new hashes.
+- **Consequences:**
+  - A step is undone with `git revert <commit>`, a whole phase with
+    `git revert -m 1 <merge commit>`.
+  - The history on `main` is not linear: `git log --first-parent main` shows one entry
+    per phase.
+  - Phase pull requests are large, so their descriptions go step by step, and the
+    branch must be kept up to date with `main` (the `protect-main` ruleset requires it).
+  - The allowed merge methods in the GitHub ruleset still include squash and rebase:
+    restricting them to merge commits is a repository setting, to change by hand.
+
+## D17. Gutenberg texts: plain text from the main collection of the mirror
+
+- **Status:** accepted (step 1.3)
+- **Context:** the PGLAF mirror holds two collections (*Mirroring How-To*, read on
+  2026-12-08). The main one has the "manually curated HTML and plain text files", in
+  folders built from the digits of the ID (`1/3/4/1342/`). The generated one has files
+  made by a converter, one folder per book (`cache/epub/1342/pg1342.txt`), rebuilt in
+  batches. On 2026-12-08 all 21 books of D2 were in both.
+- **Decision:** download the plain text of the main collection.
+- **Alternatives considered:**
+  - *Generated collection.* One URL pattern for every book, so simpler code. But it is
+    converter output, and it is rebuilt often: `pg1342.txt` had `Last-Modified`
+    2026-11-16, while the curated `1342-0.txt` had 2026-09-01, so its date changes even
+    when the text does not.
+- **Consequences:**
+  - The file name is not the same for every book: 19 of the 21 have `<id>-0.txt`,
+    8602 has `8602-8.txt` and `8602.txt`, 8954 only `8954-8.txt`. The usual convention
+    is `-0` UTF-8, `-8` 8-bit (Latin-1), no suffix ASCII, but neither the page nor the
+    server (`Content-Type: text/plain`, no charset) confirms it: to be checked on the
+    bytes after the download.
+  - The raw layer stores the bytes as they arrive; the encoding is handled in staging
+    (step 1.4).
+- **File name rule:** try `<id>-0.txt`, then `<id>-8.txt`, then `<id>.txt`, and take
+  the first one that exists (a `404` moves to the next name; none found is an error).
+  The order states the preference: UTF-8 first. The alternative, reading the folder
+  index page of the mirror, was rejected: it means parsing HTML generated by the web
+  server, a format nobody guarantees, and it still needs two requests per book.
+
+## D18. Gutenberg staging library: pandas
+
+- **Status:** accepted (step 1.4)
+- **Context:** step 1.4 cleans the Gutenberg catalogue with plain Python, before Spark
+  arrives. The catalogue has 79,769 rows (`docs/metrics.md`), so it fits in memory on
+  one machine. Several columns hold many values in one string (`Authors`, `Subjects`,
+  `Bookshelves`, separated by `; `), and each author packs name and years together
+  (`Jefferson, Thomas, 1743-1826`).
+- **Decision:** pandas, reading the `.csv.gz` file from `raw/` directly.
+- **Alternatives considered:**
+  - *`csv` module of the standard library.* No dependency, and every transformation is
+    explicit code. Rejected: it means more code to write, it does not appear in the
+    job ads the project targets (CLAUDE.md, rule 6), and writing Parquet would need
+    pyarrow anyway, so the "no dependency" advantage mostly disappears.
+- **Consequences:**
+  - The DataFrame concepts (typed columns, `explode` on multi-valued fields, Parquet
+    output) carry over to PySpark, which makes the "pandas on one machine vs Spark
+    distributed" comparison concrete.
+  - pandas can hide logic inside chained calls. To keep it explainable, every cleaning
+    rule is a small named function (for example parsing one author string) with its own
+    unit tests on the edge cases.
+
+## D19. Gutenberg staging format: Parquet
+
+- **Status:** accepted (step 1.4)
+- **Context:** the cleaned catalogue (step 1.4.1) must be stored for the next steps:
+  loading into PostgreSQL and, later, reading from PySpark. Some cleaned columns are
+  lists (authors, subjects, bookshelves) and some have real types (ebook ID as an
+  integer, `Issued` as a date).
+- **Decision:** write the staging output as Parquet, through pyarrow (the engine pandas
+  uses for `to_parquet`).
+- **Alternatives considered:**
+  - *CSV.* Human-readable and with no extra dependency. Rejected: types are lost (every
+    value comes back as a string and must be parsed again on every read), list columns
+    must be encoded back into a delimited string (the same problem staging removes),
+    and quotes and separators inside titles are a classic source of bugs.
+- **Consequences:**
+  - The schema (types and list columns) travels with the file; Spark reads it as is.
+  - Parquet is binary: to inspect it you need pandas or DuckDB, not a text editor.
+  - New dependency: pyarrow, pinned in `uv.lock`.
+  - Output path follows the raw snapshot it comes from (D12):
+    `$DATA_DIR/staging/gutenberg/<date>/`. Each run overwrites its own output, so
+    running it twice on the same raw gives the same result.
+
+## D20. Gutenberg staging model: bridge tables for many-to-many fields
+
+- **Status:** accepted (step 1.4)
+- **Context:** in the catalogue a book can have several authors, subjects and
+  bookshelves, each column a single string with values separated by `; `. An author
+  packs name and years together (`Jefferson, Thomas, 1743-1826`). The staging output
+  feeds the relational warehouse (PostgreSQL) and, later, entity resolution against
+  Open Library, which works on authors.
+- **Decision:** normalise the many-to-many fields: `books` (one row per book),
+  `authors` (one row per distinct author) and `book_authors` (book-author pairs).
+  Subjects and bookshelves follow the same pattern.
+- **Alternatives considered:**
+  - *List columns in a single `books` file.* Simpler, one file, and Parquet stores
+    lists natively. Rejected: in PostgreSQL lists become arrays or JSONB, awkward to
+    query ("all books by Dickens" needs `unnest` or `ANY`); the same author is repeated
+    in every book with no identity of its own; text-to-SQL works better on flat tables
+    joined by keys.
+- **Consequences:**
+  - "All books by an author" is two joins, the textbook many-to-many pattern.
+  - Each author needs a key. The first version uses the normalised author string (name
+    plus years): two spellings of the same person stay two authors, an edge case to
+    measure and document.
+  - More files and more code than a single table.
+
+## D21. Gutenberg staged texts: one Parquet table
+
+- **Status:** accepted (step 1.4.2)
+- **Context:** the 21 raw texts (D17) differ in encoding (UTF-8, some with a BOM, and
+  Windows-1252 for the `-8` files), line endings (CRLF or LF) and boilerplate: the
+  recent curated files hold only the `*** START/END OF ... ***` markers, the older ones
+  also a header before START and the licence after END. Staging removes all this and
+  must store the clean texts for chunking (step 1.7) and for quality checks.
+- **Decision:** one Parquet file, `texts.parquet`, one row per book, in the staging
+  folder of the snapshot. Next to the text it stores how it was cleaned: source file,
+  encoding, BOM, line endings, characters removed before START and after END.
+- **Alternatives considered:**
+  - *One cleaned `.txt` file per book (UTF-8, LF).* Readable in any editor and easy to
+    check by eye. Rejected: the cleaning metadata would need a separate file to keep
+    aligned with 21 others, and the format would differ from the rest of the staging
+    (D19).
+- **Consequences:**
+  - Same format as the catalogue staging; chunking and Spark read one file.
+  - The cleaning metadata is data that quality checks can query.
+  - To look at a text you need pandas, not an editor.
+
+## D22. PostgreSQL image: `pgvector/pgvector`
+
+- **Status:** accepted (step 1.5)
+- **Context:** D5 chose PostgreSQL with the pgvector extension. Step 1.5 runs it in
+  Docker Compose, so it needs an image with the extension installed.
+- **Decision:** the image published by the pgvector project, `pgvector/pgvector`: the
+  official `postgres` image with the extension already built. Its tags pin both
+  versions (`<pgvector>-pg<postgres>`, for example `1.0.0-pg18`); the PostgreSQL major
+  version is a separate choice.
+- **Alternatives considered:**
+  - *Our own Dockerfile (`FROM postgres` plus building pgvector).* Full control and a
+    Dockerfile exercise. Rejected: one more build to maintain and slower setup, with no
+    concrete benefit here; Dockerfiles come anyway for Spark and the API.
+- **Consequences:**
+  - No build step: `docker compose up` pulls the image and starts.
+  - Security updates depend on the pgvector maintainers rebuilding the image on new
+    `postgres` releases; the tag is pinned, so updates are a deliberate change.
+
+## D23. PostgreSQL version: 18 (image `pgvector/pgvector:1.0.0-pg18`)
+
+- **Status:** accepted (step 1.5)
+- **Context:** D5 left the PostgreSQL version to step 1.5, and D22 chose the
+  `pgvector/pgvector` image, which on 2026-12-08 had tags for PostgreSQL 15 to 19 with
+  pgvector 1.0.0. Phase 8 (optional) may move the warehouse to Cloud SQL. Its version
+  page, read on 2026-12-08, lists PostgreSQL 18 (18.6) as the default for new instances
+  and does not list 19; its extensions page gives pgvector 0.8.5 for PostgreSQL 13 and
+  later.
+- **Decision:** PostgreSQL 18, with the image tag pinned to `1.0.0-pg18`.
+- **Alternatives considered:**
+  - *PostgreSQL 19.* The newest release. Rejected: Cloud SQL does not offer it yet, so
+    phase 8 would mean moving down a major version, and the project uses no feature
+    specific to 19.
+- **Consequences:**
+  - The same major version locally and in the cloud.
+  - pgvector differs: 1.0.0 locally, 0.8.5 on Cloud SQL. What the project uses (the
+    `vector` type, distance operators, HNSW indexes) exists in both.
+  - Moving to a new major version later needs a dump and restore (or `pg_upgrade`):
+    the data files of one major version cannot be opened by another.
+
+## D24. Loading the staging tables into PostgreSQL: psycopg 3, explicit DDL, COPY
+
+- **Status:** accepted (step 1.6)
+- **Context:** step 1.6 loads the seven staging Parquet files (D19-D21), about 700,000
+  rows in all, into PostgreSQL (D23). The load must be repeatable without duplicating
+  rows, and the warehouse schema is a piece to explain in interviews.
+- **Decision:** psycopg 3 as the driver; tables created with hand-written `CREATE
+  TABLE` statements, with primary and foreign keys, in a `staging` schema; data loaded
+  with `COPY`; every run empties and reloads the tables (`TRUNCATE` and `COPY`) inside
+  one transaction.
+- **Alternatives considered:**
+  - *SQLAlchemy and `pandas.DataFrame.to_sql`.* One line per table, and SQLAlchemy is
+    common in job ads. Rejected: column types are inferred and there are no primary or
+    foreign keys; it sends `INSERT` statements, slow without extra settings; and
+    `if_exists="replace"` drops and recreates the table outside our transaction, so a
+    failed run can leave a table missing or half full.
+- **Consequences:**
+  - The schema is ours, constraint by constraint: the database rejects a load that
+    breaks a key, a free quality check on every run.
+  - One transaction: a failed load rolls back and readers see the previous data, never
+    an empty or partial table.
+  - More code than `to_sql`: one `CREATE TABLE` per table.
+- **Update (2026-12-08), which snapshot is loaded:** the latest staging snapshot, and
+  it must be complete; an incomplete one stops the load with the missing files and the
+  commands to run. Found in the phase 1 code review: the catalogue and the texts are
+  staged into the folder of their own raw snapshot, so a catalogue downloaded on a day
+  without texts gives a folder without `texts.parquet`, and the load used to skip it
+  for the latest *complete* folder, loading an old catalogue without saying so.
+  - *Alternative considered:* load the catalogue and the texts from the latest
+    snapshot of each, logging both dates. Closer to two sources with their own
+    cadence, but the warehouse would mix two dates (a text joined to the metadata of
+    another day, a foreign key that may break), and every later step (chunks,
+    embeddings, RAG load) would need two dates as well.
+  - *Consequence:* refreshing the catalogue means downloading the texts again on the
+    same day (21 files, about 12 MB and 3 minutes). Independent dates per source are a
+    design question for Open Library in phase 2, where the dumps are large.
+
+## D25. Warehouse DDL in `.sql` files inside the package
+
+- **Status:** accepted (step 1.6)
+- **Context:** D24 creates the warehouse tables with hand-written DDL. It can live in
+  `.sql` files or in Python strings next to the loading code.
+- **Decision:** `.sql` files shipped with the package (`transform/sql/`), read and run
+  by the loader. Each file drops and recreates its tables inside the load transaction:
+  PostgreSQL DDL is transactional, so a failed run rolls back the schema change too,
+  and the tables always match the file. This also empties them, so it replaces the
+  `TRUNCATE` of D24.
+- **Alternatives considered:**
+  - *SQL strings in the Python code.* One file, DDL next to the load. Rejected: SQL in
+    strings has no highlighting and is harder to read, the schema can only be found by
+    reading code, and it gets messy as the warehouse grows.
+- **Consequences:**
+  - The schema reads as documentation, can be run by hand with `psql`, and has the
+    same shape the SQL models of phase 3 will have.
+  - Table and column names live in two places (Parquet and SQL): a unit test checks
+    that the tables match, and the loader checks the columns against
+    `information_schema` before copying.
+  - Dropping a table takes an exclusive lock until commit: readers wait during the
+    load (seconds here), then see the new data.
+
+## D26. Chapters of the RAG books: a generic rule plus a pattern per book
+
+- **Status:** accepted (step 1.8.1)
+- **Context:** the RAG indexes the texts of the 21 books (D2) with author, title and
+  chapter as metadata, so that answers can cite "book, chapter". Chapter headings are
+  not uniform: `CHAPTER I.`, `Chapter 1  Title`, chapters inside BOOK or PART
+  divisions whose numbering restarts, tables of contents that repeat the headings
+  (with page numbers), a heading inside an illustration (`Chapter I.]`), and two books
+  (35, 8602) without the word "Chapter".
+- **Decision:** a generic heading rule covers the common cases; for the books that do
+  not follow it, `rag_books.csv` gives the heading pattern (and the pattern of the
+  BOOK/PART divisions, when chapters restart inside them). Every book also has its
+  expected number of chapters, counted by hand on the text, and a test checks that the
+  split finds exactly that number.
+- **Alternatives considered:**
+  - *Generic rule only, with a heuristic against tables of contents* (a heading counts
+    only if enough text follows it). No work per book and it scales to any number of
+    books. Rejected: at least two books would get no chapters, and errors would only
+    show when someone reads the answers.
+- **Consequences:**
+  - Every book is split correctly, and the exceptions are explicit in one file.
+  - The expected count is a quality check: a duplicated table of contents or a lost
+    chapter fails the tests instead of passing silently.
+  - Adding a book means checking its chapters by hand. Fine for 21 books; for
+    thousands the heuristic would be needed, measured on a sample.
+
+## D27. Chunk size: at most 256 tokens of the bge tokenizer
+
+- **Status:** accepted (step 1.8.2)
+- **Context:** the RAG splits each chapter (D26) into chunks, embedded with
+  `BAAI/bge-small-en-v1.5` (D3), which reads at most 512 tokens and silently truncates
+  the rest. Step 1.8.2 compares two strategies (fixed window with overlap, and whole
+  paragraphs); both need the same size limit for a fair comparison. The LLM context is
+  8,192 tokens (D3).
+- **Decision:** at most 256 tokens per chunk, counted with the tokenizer of the
+  embedding model, for both strategies. A chunk never crosses a chapter boundary.
+- **Alternatives considered:**
+  - *512 tokens.* More context per chunk and half the vectors. Rejected: it is exactly
+    the model ceiling, with no margin for special tokens, so a small counting
+    difference would truncate silently; and a vector summarising about 2,000
+    characters is less precise for questions about one passage.
+- **Consequences:**
+  - About twice the chunks (and vectors) of the 512 option; a long scene spans several
+    chunks.
+  - Retrieved passages are precise, and 5 to 10 of them fit easily in the LLM context.
+  - No chunk can be truncated by the embedding model.
+- **Update (2026-12-08), overlap of the fixed window:** 32 tokens (about 12% of 256).
+  A sentence cut at the end of a window appears whole at the start of the next one.
+  The alternative, no overlap, has no duplicates and the fewest chunks, but every cut
+  can split a sentence or a line of dialogue between two vectors, the known weakness of
+  fixed windows: rejected so that the comparison with the paragraph strategy is fair.
+  Cost: about 12% more chunks, and neighbouring chunks may be retrieved together with
+  repeated text, to handle in retrieval (step 1.8.5).
+- **Update (2026-12-08), paragraphs longer than 256 tokens (paragraph strategy):** split
+  them into sentences and merge the sentences up to 256 tokens; only a single sentence
+  longer than 256 tokens is cut with the fixed window. Sentence ends are found with a
+  regex (`.`, `!` or `?`, optional closing quote, space, capital letter) that does not
+  split after common abbreviations ("Mr.", "Mrs.", "Dr.", "St.", ...). The alternative,
+  cutting long paragraphs with the fixed window, reuses code but cuts the densest
+  paragraphs mid-sentence and makes the two strategies partly identical: rejected.
+  A wrong sentence split loses no text, it only moves a cut.
+- **Update (2026-12-08), window after a shortened one:** a window whose slice
+  re-tokenizes over 256 tokens is shortened; the next window now starts 32 tokens
+  before the end of the window *as kept*, and at least one token after the start of
+  the previous one. Found in the phase 1 code review: the windows were planned in
+  advance, so a window shortened by more than the overlap would have left tokens in no
+  chunk (never on the real data, where the shortening is 1-2 tokens, but possible with
+  `CHUNK_OVERLAP=0`, which the configuration allows).
+  - *Alternative considered:* keep the planned windows and stop the run when a gap
+    appears. The real chunks would not change, but the defect would stay, as a crash
+    instead of a silent loss, and the overlap would stay irregular.
+  - *Consequence:* the overlap is always exactly 32 tokens. The rebuild moved 1,616
+    `fixed` chunks by a few tokens (same count, 12,616); the `paragraph` chunks are
+    identical. Numbers in `docs/metrics.md`.
+
+## D28. Chunk embeddings: computed into Parquet, loaded into pgvector afterwards
+
+- **Status:** accepted (step 1.8.3)
+- **Context:** step 1.8.3 embeds the chunks of both strategies (D27), about 26,000
+  texts, with `BAAI/bge-small-en-v1.5` (D3); step 1.8.4 stores them in PostgreSQL
+  with pgvector (D5).
+- **Decision:** write the vectors, normalised to length 1, to
+  `$DATA_DIR/rag/gutenberg/<date>/embeddings.parquet`, keyed like the chunks
+  (strategy, ebook ID, chapter number, chunk index); step 1.8.4 loads them.
+- **Alternatives considered:**
+  - *Compute and write straight into PostgreSQL in one run.* One step less. Rejected:
+    computing and loading get mixed, so a load error means computing everything again;
+    step 1.8.4 disappears as a step of its own; the vectors would exist only in the
+    database.
+- **Consequences:**
+  - Same "one file per layer" pattern as the staging (D19, D24): each step writes a
+    file the next one reads, and each is testable alone.
+  - A schema change in the database reloads the vectors without recomputing them.
+  - One more file on disk (about 40 MB).
+
+## D29. Vector index: HNSW, with recall measured against exact search
+
+- **Status:** accepted (step 1.8.4)
+- **Context:** step 1.8.4 stores the 25,980 chunk vectors (D28) in PostgreSQL with
+  pgvector 1.0.0 (D23). Without an index every query compares the question with all
+  vectors: exact, a few milliseconds at this size, but linear in the data. pgvector
+  offers HNSW (a layered graph of neighbours) and IVFFlat (lists around centroids),
+  both approximate.
+- **Decision:** an HNSW index with cosine distance (`vector_cosine_ops`) and the
+  default parameters (`m = 16`, `ef_construction = 64`), one partial index per chunking
+  strategy, built after the bulk load. Recall@10 against exact search is measured and
+  recorded in `docs/metrics.md`.
+- **Alternatives considered:**
+  - *No index, exact search.* Always exact, no parameters, no trouble with filters, and
+    fast enough here. Rejected: it does not scale and skips the vector index, a
+    standard interview topic on pgvector; exact search stays as the reference for the
+    recall measurement.
+  - *IVFFlat.* Faster to build and smaller, but it needs the data before it is built
+    (to train the centroids) and usually has lower recall at the same speed: HNSW is
+    the default choice in pgvector's documentation.
+- **Consequences:**
+  - Queries are approximate: recall below 100% means a true neighbour can be missed;
+    `hnsw.ef_search` trades speed for recall per query.
+  - Every query filters on one strategy. A partial index per strategy
+    (`WHERE strategy = '...'`) keeps the filter inside the index; with one index for
+    both, the filter would apply after the graph search and could return fewer than k
+    rows.
+  - Building the index after `COPY` is faster than updating it row by row.
+
+## D30. Retrieval evaluation set: hand-written questions with verified evidence
+
+- **Status:** accepted (step 1.8.5)
+- **Context:** step 1.8.5 compares the two chunking strategies (D27) and other
+  retrieval options by how often the chunks found come from the chapter that answers
+  the question (hit@k, MRR). That needs questions whose right chapter is known.
+- **Decision:** about 30 questions written by hand across the 21 books, in a CSV file
+  with the book, the chapter and an exact evidence sentence from the text. A test
+  checks that every evidence sentence is in the stated chapter. Questions mix precise
+  facts, scenes, and wording different from the text. The user reviews them.
+- **Alternatives considered:**
+  - *Questions generated by the LLM from random chunks* (the right chapter is the
+    chunk's). Hundreds of questions and steadier numbers. Rejected as the main set: the
+    questions reuse the chunk's own words, which favours retrieval and inflates the
+    scores; quality varies and needs review anyway; and it favours the strategy the
+    chunks came from. It can be added later as a second measure.
+- **Consequences:**
+  - The right chapter is verified, not assumed, and every case can be explained.
+  - Small set: one question is about 3 percentage points, so small differences
+    between options are noise and are reported as such.
+
+## D31. RAG retrieval configuration: `paragraph` chunks with the bge query prefix
+
+- **Status:** accepted (step 1.8.5)
+- **Context:** step 1.8.5 measured both chunking strategies (D27), with and without the
+  bge query prefix and the book filter, on the 34 questions of D30 (numbers in
+  `docs/metrics.md`, "Retrieval evaluation"). The RAG of step 1.8.6 needs one setting.
+- **Decision:** retrieve `paragraph` chunks, with the query prefix
+  "Represent this sentence for searching relevant passages: " before the question.
+  Filters (book, author, language) only when the question names them.
+- **Alternatives considered:**
+  - *`fixed` chunks.* Rejected: hit@10 52.9% against 70.6% without filter, about 6
+    questions out of 34, more than the noise of a set this small. After the window fix
+    of the phase 1 code review (D27 update) `fixed` reaches 55.9%: still 5 questions
+    behind, so the decision stands. A window cut at a
+    token count splits scenes and dialogue; a paragraph carries a whole idea.
+  - *`paragraph` without the prefix.* Same hit@10 (70.6%), but the right chapter comes
+    first less often: hit@1 26.5% against 38.2% (4 questions), MRR 0.405 against 0.484.
+    The first chunks matter most, because they are the ones the LLM reads.
+- **Consequences:**
+  - The `fixed` chunks stay in `rag.chunks` and in the evaluation, to compare future
+    changes (reranking, another model) against both.
+  - About 3 questions in 10 still have no chunk of the right chapter in the top 10
+    (6 never found by any configuration, q02 Darcy at the assembly included). The
+    answer of 1.8.6 must say when the chunks do not contain the answer instead of
+    inventing one.
+
+## D32. Calling the local LLM: plain HTTP to Ollama's `/api/chat` with `requests`
+
+- **Status:** accepted (step 1.8.6)
+- **Context:** the RAG sends the retrieved chunks and the question to `llama3.1:8b`
+  on Ollama (D3) and reads the answer. Ollama exposes a REST API on
+  `127.0.0.1:11434`.
+- **Decision:** one `POST /api/chat` per question with `requests` (already the HTTP
+  client of the project, D7), `"stream": false`, explicit options (`temperature`,
+  `num_ctx`) and an explicit timeout. Tests replace the server with `responses`.
+- **Alternatives considered:**
+  - *The official `ollama` Python library.* Less code and typed responses. Rejected: a
+    dependency tied to one provider, and it hides the protocol (model, messages,
+    options in, `message.content` out), which is the same shape as other providers'
+    chat APIs and worth being able to explain.
+  - *`httpx`.* Same plain-HTTP approach. Rejected because D7 already chose `requests`:
+    two clients doing the same job would need a reason, and there is none here.
+- **Consequences:**
+  - Errors, timeouts and the response format are handled in our code and tested
+    without a GPU or a running Ollama (also in CI).
+  - Moving to another provider changes the URL and the body, not the rest of the RAG.
+- **Update (2026-12-08), prompt size check (phase 1 code review):** the prompt must fit
+  in half of `num_ctx`; a reported `prompt_eval_count` above `num_ctx // 2` is an
+  error. Measured (`docs/metrics.md`): Ollama 0.40.19 cuts a prompt longer than the
+  window to `num_ctx / 2 + 2` tokens, dropping its start (our passages), and reports
+  that count. The first check (`prompt_eval_count >= num_ctx`) could never fire, and
+  its test simulated a count Ollama does not return.
+  - *Alternative considered:* count the prompt tokens before sending and refuse over a
+    budget. It does not depend on how Ollama truncates, but the exact Llama 3.1
+    tokenizer is gated on Hugging Face and Ollama has no tokenize endpoint
+    (`/api/tokenize` answers 404), so it would be an estimate (bge tokenizer as a
+    proxy, or characters / 4) to calibrate.
+  - *Consequences:* half the window is left for the answer. With `LLM_NUM_CTX` 4096
+    the prompt can be 2,048 tokens; the real ones are 1,119-1,572 with `RAG_TOP_K` 5.
+    The check relies on a measured, undocumented behaviour of Ollama: a new Ollama
+    version means measuring it again (the table in `docs/metrics.md`).
+
+## D33. Integration tests in CI: a PostgreSQL service container in GitHub Actions
+
+- **Status:** accepted (step 1.9)
+- **Context:** the integration tests (loading, constraints, rollback, pgvector) use the
+  PostgreSQL of `make up` and are skipped when it is not reachable. GitHub Actions had
+  no server, so they never ran there: a pull request could break the loading and the
+  required `lint-and-test` check would stay green.
+- **Decision:** the CI job declares a `services: postgres` container with the same
+  image as `compose.yaml` (`pgvector/pgvector:1.0.0-pg18`), a health check, and the
+  `POSTGRES_*` variables the tests already read. The job also sets
+  `REQUIRE_POSTGRES=1`: with it, an unreachable server fails the test session instead
+  of skipping it, so a broken service cannot turn the check green by silence.
+- **Alternatives considered:**
+  - *Testcontainers (`testcontainers-python`).* The tests start their own throwaway
+    container, the same way locally and in CI. Rejected: one more dependency, Docker
+    needed by every test session, and it appears less often in data engineering job
+    ads than GitHub Actions service containers.
+- **Consequences:**
+  - The CI database starts without the init script of `compose.yaml` (service
+    containers start before the checkout, so the repository cannot be mounted). It is
+    not needed: the DDL files create the `vector` extension themselves
+    (`CREATE EXTENSION IF NOT EXISTS vector`).
+  - Locally, the tests still skip without `make up`, unless `REQUIRE_POSTGRES=1` is set.
+  - The `data` tests still skip in CI: the data lake is not in the repository.

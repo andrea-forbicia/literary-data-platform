@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from dotenv import find_dotenv, load_dotenv
+from psycopg.conninfo import make_conninfo
 
 
 def load_env_file() -> Path | None:
@@ -73,3 +74,25 @@ def require_path(name: str, environ: Mapping[str, str] | None = None) -> Path:
             f"{name} must be an absolute path (or start with ~), got {str(path)!r}"
         )
     return path
+
+
+# Settings of the PostgreSQL connection, read from the environment (.env.example).
+POSTGRES_SETTINGS = {
+    "host": "POSTGRES_HOST",
+    "port": "POSTGRES_PORT",
+    "user": "POSTGRES_USER",
+    "password": "POSTGRES_PASSWORD",
+    "dbname": "POSTGRES_DB",
+}
+
+
+def postgres_conninfo(environ: Mapping[str, str] | None = None) -> str:
+    """Connection string for PostgreSQL, built from the ``POSTGRES_*`` variables.
+
+    Every variable is required: a missing one is an error here, not a connection to
+    a default database. ``make_conninfo`` quotes the values, so a password with
+    spaces or quotes cannot break the string.
+    """
+    return make_conninfo(
+        **{key: require_env(name, environ) for key, name in POSTGRES_SETTINGS.items()}
+    )

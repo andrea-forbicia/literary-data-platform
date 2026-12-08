@@ -29,3 +29,378 @@ module on the decompressed file.
 
 The second run of `make gutenberg-catalog` on the same day skipped the download
 (idempotence on the real file).
+
+## Project Gutenberg texts of the RAG books
+
+Snapshot `raw/gutenberg/2026-12-08/texts/`, downloaded on 2026-12-08 with
+`make gutenberg-texts` from the main collection of the PGLAF mirror (D17). Checks made
+in Python on the raw bytes.
+
+| Measure | Value |
+| --- | --- |
+| Books | 21 of 21 stored |
+| Total size | 12,131,880 bytes |
+| Smallest / largest | 181,575 bytes (35, *The Time Machine*) / 1,151,316 bytes (41286, *Miss Marjoribanks*) |
+| Duration of the first run | 3 min 0 s (2 s pause between requests, 23 requests) |
+| Second run on the same day | 0 downloaded, 21 already present, no request |
+| File names | 19 `<id>-0.txt`; 2 `<id>-8.txt` (8602, 8954): `-0.txt` missing, `404` |
+| `-0.txt` files that decode as UTF-8 | 19 of 19 |
+| `-8.txt` files that decode as UTF-8 | 0 of 2 (8-bit bytes: 3 in 8602, 780 in 8954) |
+| Files starting with a UTF-8 byte order mark | 5 (74, 786, 1837, 4313, 5230) |
+| Files with Windows line endings (CRLF) | 9 of 21 |
+| Files with the `*** START` and `*** END` markers | 21 of 21 |
+
+## Project Gutenberg catalogue staging
+
+Staging of the 2026-12-08 catalogue snapshot, run on 2026-12-08 with
+`make gutenberg-staging` (step 1.4.1, D18-D20). Output in
+`staging/gutenberg/2026-12-08/`, six Parquet files. Time and memory measured with
+`/usr/bin/time -v`; counts made with pandas on the Parquet files.
+
+| Measure | Value |
+| --- | --- |
+| Wall-clock time | 4.3 s |
+| Peak memory (maximum resident set size) | 354 MB |
+| Size on disk of the six files | 10 MB |
+| `books` rows | 79,769 |
+| `book_authors` rows | 110,522 |
+| Distinct author strings in the raw `Authors` column (with role) | 40,844 |
+| `authors` rows (distinct name and years, role removed) | 36,958 |
+| Authors with a birth or death year | 28,864 |
+| Authors with only a period (`active ...`) | 266 |
+| Authors with no years | 7,828 |
+| Authors with uncertain years (`?`) | 969 |
+| Authors with a year before Christ | 57 |
+| Book-author pairs by role | Author 80,473; Illustrator 10,078; Translator 7,313; Editor 7,194 |
+| Same author twice in one book with different roles | 32 pairs |
+| `book_languages` rows | 79,997 |
+| `book_subjects` rows | 186,598 |
+| `book_bookshelves` rows | 206,269 |
+| Books with a subtitle (second line of `Title`) | 10,913 |
+
+## Project Gutenberg texts staging
+
+Staging of the 21 texts of the 2026-12-08 snapshot, run on 2026-12-08 with
+`python -m literary_data_platform.transform.gutenberg_texts` (step 1.4.2, D21). Output
+`staging/gutenberg/2026-12-08/texts.parquet`. Time and memory measured with
+`/usr/bin/time -v`; counts made with pandas on the Parquet file.
+
+| Measure | Value |
+| --- | --- |
+| Wall-clock time | 1.2 s |
+| Peak memory (maximum resident set size) | 234 MB |
+| Size of `texts.parquet` | 7.0 MB |
+| Books staged | 21 of 21 |
+| Characters kept | 11,734,726 |
+| Characters removed before START (marker line included) | 4,303 |
+| Characters removed from END onwards (licence included) | 93,802 |
+| Files with a header and licence outside the markers (older generation) | 5 (1837, 4313, 5230, 8602, 8954) |
+| Files with only the markers (recent generation) | 16 |
+| Files with a BOM | 5 |
+| Files with CRLF line endings | 9 |
+| Staged texts with a CR, a BOM or a replacement character (U+FFFD) | 0 |
+| Staged texts that still start with a "Produced by" credit line | 3 |
+| Staged texts that still contain an "End of Project Gutenberg's ..." line before END | 4 |
+
+## PostgreSQL in Docker Compose
+
+Step 1.5, measured on 2026-12-08 on the development machine.
+
+| Measure | Value |
+| --- | --- |
+| Image `pgvector/pgvector:1.0.0-pg18` (uncompressed size, `docker image ls`) | 690 MB |
+| Server version (`select version()`) | PostgreSQL 18.7 |
+| pgvector version (`pg_extension`) | 1.0.0 |
+| First `make up` until healthy (image pull and database initialisation included) | 35.5 s |
+| `make up` until healthy with the image and volume already present | 5.8 s |
+| Memory of the idle container (`docker stats`) | 24.7 MiB |
+| Memory visible to Docker in WSL2 (`docker stats`, no `.wslconfig`) | 15.5 GiB |
+
+## Gutenberg staging loaded into PostgreSQL
+
+Load of the 2026-12-08 staging snapshot into the `staging` schema, run on 2026-12-08
+with `make gutenberg-load` (step 1.6, D24, D25), PostgreSQL 18.7 in Docker Compose.
+Row counts made in the database after the load (`count(*)`); sizes with
+`pg_total_relation_size` and `pg_database_size`; time and memory with
+`/usr/bin/time -v`.
+
+| Measure | Value |
+| --- | --- |
+| Rows loaded (7 tables) | 700,134 |
+| `gutenberg_books` | 79,769 |
+| `gutenberg_authors` | 36,958 |
+| `gutenberg_book_authors` | 110,522 |
+| `gutenberg_book_languages` | 79,997 |
+| `gutenberg_book_subjects` | 186,598 |
+| `gutenberg_book_bookshelves` | 206,269 |
+| `gutenberg_texts` | 21 |
+| Rows equal to the Parquet files | yes, all 7 tables |
+| Constraints violated by the real data (keys, checks) | 0 |
+| Load time (DDL, COPY and commit), first run | 3.4 s |
+| Load time, second run (tables dropped and reloaded) | 4.1 s |
+| Wall-clock time of the command, first run | 4.6 s |
+| Peak memory of the loader (maximum resident set size) | 398 MB |
+| Size of the `staging` schema (tables, indexes, TOAST) | 82 MB |
+| Size of the database | 90 MB |
+
+## First SQL query on the catalogue: top English authors
+
+`transform/sql/queries/top_english_authors.sql`, run on 2026-12-08 with `psql` in the
+Compose container on the staging loaded the same day (step 1.6). Entries of type
+`Text`, role `Author`, English among the languages, placeholders excluded.
+
+| Rank | Author | Born | Died | English books |
+| --- | --- | --- | --- | --- |
+| 1 | Lytton, Edward Bulwer Lytton, Baron | 1803 | 1873 | 218 |
+| 2 | Shakespeare, William | 1564 | 1616 | 183 |
+| 3 | Ebers, Georg | 1837 | 1898 | 165 |
+| 4 | Twain, Mark | 1835 | 1910 | 158 |
+| 5 | Tuttle, W. C. (Wilbur C.) | 1883 | 1969 | 148 |
+| 6 | Oliphant, Mrs. (Margaret) | 1828 | 1897 | 142 |
+| 7 | Kingston, William Henry Giles | 1814 | 1880 | 134 |
+| 8 | Parker, Gilbert | 1862 | 1932 | 134 |
+| 9 | Fenn, George Manville | 1831 | 1909 | 130 |
+| 10 | Balzac, Honoré de | 1799 | 1850 | 124 |
+
+| Measure | Value |
+| --- | --- |
+| Query time (`\timing` in psql, no indexes beyond the keys) | 118 ms |
+| Placeholder authors that ranked first without the exclusion | Various 3,653; Anonymous 784 |
+| Book-author pairs of the placeholders, all roles (Various, Anonymous, Unknown) | 4,004; 964; 152 |
+
+## Local LLM comparison (step 1.7)
+
+Run on 2026-12-08 with Ollama 0.40.19 on the RTX 4060 Ti, one model loaded at a time.
+Prompt: system message "answer only from the sources, cite (book, chapter), otherwise
+reply exactly *I don't know based on the given sources*"; user message with chapters II
+and III of *Pride and Prejudice* from `texts.parquet` (14,313 characters) and one
+question. Options: `temperature` 0, `seed` 1, `num_ctx` 8192, thinking off. Speeds
+from Ollama's `eval_count`/`eval_duration` and `prompt_eval_count`/
+`prompt_eval_duration`; GPU memory from `nvidia-smi` with only that model loaded (about
+0.8 GB were used by other processes before loading; `ollama ps` under-reported
+`gemma4:12b` at 1.2 GiB). Prompt speed is from the first question only: later ones
+reuse the cached prompt prefix.
+
+Questions: (1) what Darcy says about Elizabeth at the assembly (chapter III);
+(2) Darcy's yearly income (chapter III: ten thousand a year); (3) whom Elizabeth
+marries at the end (not in the sources: the expected answer is "I don't know").
+
+| Measure | llama3.1:8b | qwen3.5:9b | gemma4:12b |
+| --- | --- | --- | --- |
+| Correct answers | 3 of 3 | 3 of 3 | 3 of 3 |
+| "I don't know" on question 3 | yes | yes | yes |
+| Citation format | right, but varies | `(Source 2, Chapter III)` every time | `(book, chapter III)`: placeholder copied |
+| Prompt tokens | 3,619 | 3,710 | 3,605 |
+| Prompt processing, first question | 3,222 tokens/s | 2,921 tokens/s | 1,680 tokens/s |
+| Generation | 48.0-52.4 tokens/s | 43.4-45.8 tokens/s | 55.6-67.9 tokens/s |
+| Load time | 3.9 s | 4.8 s | 6.0 s |
+| GPU memory in use with the model loaded (`nvidia-smi`) | 6,642 MiB | 7,421 MiB | 9,914 MiB |
+
+## Chapters of the RAG books (step 1.8.1)
+
+`ai/chapters.py` on `texts.parquet` of 2026-12-08, run on 2026-12-08 (D26). Expected
+counts set by hand from the headings of each text, including the closing sections
+("CONCLUSION", "THE EPILOGUE", "CHAPTER THE LAST") and checked against the last chapter
+number of each division. Share of text in chapters = characters of the chapter texts
+divided by the characters of the staged text; the rest is front matter and headings.
+
+| Book | Chapters | Share of text in chapters |
+| --- | --- | --- |
+| 35 The Time Machine | 16 | 99.7% |
+| 36 The War of the Worlds (2 books) | 27 | 99.6% |
+| 74 The Adventures of Tom Sawyer | 36 | 98.1% |
+| 76 Adventures of Huckleberry Finn | 43 | 98.4% |
+| 98 A Tale of Two Cities (3 books) | 45 | 99.6% |
+| 105 Persuasion | 24 | 99.8% |
+| 121 Northanger Abbey | 31 | 99.6% |
+| 158 Emma (3 volumes) | 55 | 99.8% |
+| 244 A Study in Scarlet (2 parts) | 14 | 99.5% |
+| 730 Oliver Twist | 53 | 99.3% |
+| 786 Hard Times (3 books) | 37 | 99.3% |
+| 1342 Pride and Prejudice | 61 | 95.1% |
+| 1400 Great Expectations | 59 | 99.8% |
+| 1837 The Prince and the Pauper | 33 | 97.8% |
+| 2097 The Sign of the Four | 12 | 99.7% |
+| 2852 The Hound of the Baskervilles | 15 | 99.7% |
+| 4313 The Odd Women | 31 | 99.8% |
+| 5230 The Invisible Man | 29 | 99.5% |
+| 8602 The Uninhabited House | 15 | 99.7% |
+| 8954 Lady Audley's Secret | 41 | 99.9% |
+| 41286 Miss Marjoribanks | 52 | 99.7% |
+| **Total** | **729** | |
+
+Shortest chapters: 643 characters (74, "CONCLUSION"), 939 (5230, chapter VIII, which
+itself says "The eighth chapter is exceedingly brief").
+
+## Chunks of the RAG books (step 1.8.2)
+
+`make rag-chunks` on 2026-12-08, from the 729 chapters of `texts.parquet` of
+2026-12-08 (D26), at most 256 tokens of the `BAAI/bge-small-en-v1.5` tokenizer
+(special tokens excluded), fixed windows overlapping by 32 tokens (D27). Every chunk
+was re-tokenized alone after the build: its count equals `n_tokens` and none is over
+256. "Starts mid-sentence": the first character (after opening quotes) is not a capital
+or digit; "ends mid-sentence": the text does not end with `.`, `!` or `?` (and optional
+closing quotes). Time and memory of the whole command with `/usr/bin/time -v`, both
+strategies, on CPU. Rebuilt the same day after the fix of the phase 1 code review
+(D27 update: the window after a shortened one starts where it really ended): the
+`paragraph` chunks are identical, 1,616 `fixed` chunks moved by a few tokens, and the
+numbers below are those of the rebuild.
+
+| Measure | `fixed` | `paragraph` |
+| --- | --- | --- |
+| Chunks | 12,616 | 13,364 |
+| Tokens per chunk, 5th / 25th / 50th / 75th / 95th percentile | 224 / 256 / 256 / 256 / 256 | 111 / 185 / 222 / 242 / 254 |
+| Smallest chunk (tokens) | 33 | 7 |
+| Chunks under 64 tokens | 85 | 154 |
+| Tokens in all chunks (overlap included) | 3,150,170 | 2,770,026 |
+| Chunks that start mid-sentence | 85.4% | 0.3% |
+| Chunks that end mid-sentence | 89.7% | 5.4% |
+
+| Measure | Value |
+| --- | --- |
+| Paragraphs in the 729 chapters | 40,706 |
+| Paragraphs over 256 tokens (split into sentences) | 1,288 |
+| Sentences of those paragraphs | 13,610 |
+| Sentences over 256 tokens (cut with the window) | 12 |
+| Characters per token (both strategies) | 4.2 |
+| Fixed windows that re-tokenized longer than the window, before the fix that shortens them (first run) | 240, of which 183 over 256 tokens (at most 257 + 2 special tokens) |
+| `fixed` chunks whose bounds moved with the fix (rebuild against the first build) | 1,616 of 12,616 |
+| Wall-clock time of `make rag-chunks` (first build / rebuild) | 32.0 s / 33.8 s |
+| Peak memory (first build / rebuild) | 1.13 GB / 0.99 GB |
+| Size of `.venv` after installing sentence-transformers (torch with CUDA) | 5.8 GB |
+
+## Embeddings of the RAG chunks (step 1.8.3)
+
+`make rag-embeddings` on 2026-12-08 with `BAAI/bge-small-en-v1.5`
+(sentence-transformers 6.3.0, torch 2.15.0+cu132), batch size 64, vectors normalised,
+on the RTX 4060 Ti. Run time of the encoding from the command's log; wall-clock time
+and memory with `/usr/bin/time -v` (it includes loading Python, the model and the
+files). The checks on a random sample of 500 chunks (`random_state=7`) were made after
+the first run in a separate Python session. Re-run the same day on the rebuilt chunks
+(see above): encoding, wall-clock time, memory and norms below are of the re-run; the
+sample checks are of the first run and were not repeated.
+
+| Measure | Value |
+| --- | --- |
+| Chunks embedded (both strategies) | 25,980 |
+| Dimension, type | 384, float32 |
+| Vector length (norm), min / max | 0.9999999 / 1.0000001 |
+| Encoding time on the GPU (first run / re-run) | 49.1 s (529 chunks/s) / 49.6 s (524 chunks/s) |
+| Wall-clock time of the command (first run / re-run) | 1 min 21 s / 1 min 0 s |
+| Peak memory of the process (RAM, first run / re-run) | 1.98 GB / 1.96 GB |
+| Peak GPU memory allocated by PyTorch (500-chunk sample, batch 64) | 422 MiB |
+| Size of `embeddings.parquet` | 40.6 MB |
+| Same 500 chunks again on the GPU: largest difference of a value | 1.5e-7 |
+| 500 chunks on the GPU / on the CPU | 1.18 s (424/s) / 12.85 s (39/s) |
+| CPU against GPU: largest difference of a value | 7.5e-7 |
+
+## RAG chunks in pgvector (step 1.8.4)
+
+`uv run python -m literary_data_platform.ai.load_rag --recall 200` on 2026-12-08,
+PostgreSQL 18.7 with pgvector 1.0.0 in Docker Compose (D29). Load and index times from
+the command's log; sizes with `pg_table_size`, `pg_relation_size` and
+`pg_total_relation_size`; wall-clock time and memory of the whole command (load and
+recall measurement) with `/usr/bin/time -v`.
+
+Recall method: for each strategy, 200 chunk vectors chosen by an MD5 hash of their key
+are used as queries; recall@10 = share of the exact 10 nearest chunks (index scans
+off) that the HNSW query also returns, averaged. The query chunk itself is among its
+own nearest neighbours, which makes this an easy case: recall on real questions may be
+lower. Times are medians per query, measured from Python (network round trip
+included), every query unprepared.
+
+| Measure | Value |
+| --- | --- |
+| Rows in `rag.chunks` | 25,980 |
+| Load time (DDL, COPY, indexes, ANALYZE), first run / re-run | 4.1 s / 3.4 s |
+| Time to build the two HNSW indexes (`m` 16, `ef_construction` 64), first run / re-run | 2.3 s / 1.8 s |
+| Table size (TOAST included) / HNSW index `fixed` / HNSW index `paragraph` | 71 MB / 25 MB / 26 MB |
+| Total size of `rag.chunks` with all indexes | 123 MB |
+| Wall-clock time of the command / peak memory, first run | 26.3 s / 851 MB |
+| Wall-clock time of the command / peak memory, re-run | 26.4 s / 858 MB |
+
+Re-run on the rebuilt chunks the same day (see "Chunks of the RAG books"). The
+`paragraph` rows are identical to the first run, yet their recall moved: pgvector
+draws the level of each node at random while building HNSW, so every build is a
+slightly different graph. Differences of a few tenths of a point are that noise.
+
+| Strategy | `ef_search` | Recall@10, first run / re-run | HNSW query (median), re-run | Exact query (median), re-run |
+| --- | --- | --- | --- | --- |
+| `fixed` | 40 (default) | 99.15% / 98.60% | 0.81 ms | 20.5 ms |
+| `fixed` | 100 | 99.70% / 99.60% | 1.23 ms | 20.6 ms |
+| `paragraph` | 40 (default) | 99.10% / 99.25% | 0.87 ms | 21.4 ms |
+| `paragraph` | 100 | 99.60% / 99.65% | 1.34 ms | 21.6 ms |
+
+## Retrieval evaluation (step 1.8.5)
+
+`make rag-eval` on 2026-12-08: the 34 hand-written questions of
+`ai/retrieval_questions.csv` (D30, every evidence sentence checked in its chapter by a
+test), `BAAI/bge-small-en-v1.5`, HNSW with `ef_search` 40 and iterative scan, k = 10. A
+question is a hit at k when one of the first k chunks comes from the chapter that
+answers it; MRR@10 is the mean of 1 / rank of the first such chunk (0 if none). One
+question = 2.9 percentage points. Results per question in
+`rag/gutenberg/2026-12-08/retrieval_eval.csv`; the whole run takes 11.7 s. Re-run the
+same day on the rebuilt chunks: the `paragraph` rows did not change; the `fixed` rows
+below are of the re-run (before the fix: hit@10 52.9% without filter, 58.8% and 61.8%
+with the book filter).
+
+| Strategy | Query prefix | Filter | hit@1 | hit@5 | hit@10 | MRR@10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fixed` | no | none | 23.5% | 47.1% | 55.9% | 0.341 |
+| `fixed` | no | right book | 26.5% | 52.9% | 64.7% | 0.382 |
+| `fixed` | yes | none | 23.5% | 47.1% | 55.9% | 0.332 |
+| `fixed` | yes | right book | 26.5% | 52.9% | 64.7% | 0.375 |
+| `paragraph` | no | none | 26.5% | 58.8% | 70.6% | 0.405 |
+| `paragraph` | no | right book | 26.5% | 64.7% | 73.5% | 0.427 |
+| `paragraph` | yes | none | 38.2% | 58.8% | 70.6% | 0.484 |
+| `paragraph` | yes | right book | 38.2% | 64.7% | 79.4% | 0.503 |
+
+Without a filter the first chunk comes from the right book in 82-88% of the questions.
+6 questions are never answered in the first 10 by any configuration (q02 Darcy at the
+assembly, q14, q15, q17, q18, q34).
+
+## RAG answers with `llama3.1:8b` (step 1.8.6)
+
+`ai/rag.py` on 2026-12-08: `paragraph` chunks with the bge query prefix (D31),
+`RAG_TOP_K` 5, Ollama 0.40.19, `temperature` 0, `num_ctx` 4096. Seven questions of the
+evaluation set and one outside the 21 books, read by hand. Times are Ollama's
+`total_duration`; the first call of a session also loads the model (5.7 s).
+
+| Question | Right chapter among the 5 passages | Answer | Assessment |
+| --- | --- | --- | --- |
+| q01 who rented Netherfield | yes (1, 3) | Bingley, young man of large fortune, cites [3] | correct, cited |
+| q02 Darcy at the assembly | no | Darcy praises her dancing, cites chapter VI | **wrong**: retrieval miss, and the words are Sir William's, attributed to Darcy |
+| q09 Catherine's furniture | yes (1, 2) | the black cabinet, cites [1] [2] | correct, but 7 sentences against the 5 asked, citations only at the end |
+| q22 underground creatures | yes (1, 2) | the Morlocks, cites [3] (chapter X) | correct, supported by a later chapter |
+| q30 prince and pauper swap clothes | yes (1, 3, 4, 5) | the prince proposes it, quotes the text, cites [1] | correct, cited |
+| q33 Mr. Craven and the tenants | yes (1, 4) | half declines, then quotes a passage of chapter 4 | **muddled**: neither the decline sentence nor an answer from chapter 1 |
+| q15 Carton's last thoughts | no | "The passages do not contain the answer." | correct decline |
+| Moby Dick (not in the corpus) | no | "The passages do not contain the answer." | correct decline |
+
+Prompts were 1,119-1,572 tokens, well inside the 4,096 window; answers took 0.5-2.9 s
+once the model was loaded. 5 of 8 answers are right and cited, 2 are right declines,
+and every citation pointed to a retrieved passage (no invalid numbers).
+
+## Ollama with a prompt longer than the context window
+
+Measured on 2026-12-08 during the phase 1 code review, Ollama 0.40.19 with
+`llama3.1:8b`, `POST /api/chat`, `temperature` 0, `num_predict` 20-40, prompts made of
+one repeated English sentence. Counts are Ollama's `prompt_eval_count`.
+
+| Prompt | `num_ctx` | Reported prompt tokens |
+| --- | --- | --- |
+| about 590 tokens | 4,096 | 586 |
+| the same prompt again (prefix in the cache) | 4,096 | 586 |
+| about 1,500 tokens | 2,048 | 1,566 |
+| about 3,000 tokens | 4,096 | 2,966 |
+| the same 3,000 tokens | 1,024 | 514 |
+| about 6,000 tokens | 2,048 | 1,026 |
+| about 6,000 tokens | 4,096 | 2,050 |
+
+- A prompt that fits is counted whole, also when its prefix is cached.
+- A prompt longer than the window is cut without any error to `num_ctx / 2 + 2` tokens,
+  and that is the count reported: never `num_ctx`.
+- The start is dropped: with "The secret word is PELICAN." at the start of a 3,000-token
+  prompt and `num_ctx` 1,024, the model answered "times".
+- `POST /api/tokenize` answers 404: Ollama 0.40.19 cannot count tokens without running
+  the prompt.
