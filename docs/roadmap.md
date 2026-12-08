@@ -56,7 +56,7 @@ This phase has no Spark, Airflow, object storage or Open Library: the scripts ar
 - [x] 1.6 Load catalogue and texts into PostgreSQL and write an SQL query on the catalogue with a real result.
 - [x] 1.7 Choose the local LLM and the embedding model (D3).
 - [ ] 1.8 Minimal RAG:
-  - [ ] 1.8.1 Decide what to index: texts of the Gutenberg books, with author, title and chapter as metadata.
+  - [x] 1.8.1 Decide what to index: texts of the Gutenberg books, with author, title and chapter as metadata.
   - [ ] 1.8.2 Chunking: split the texts into chunks, trying at least two strategies (for example fixed length and by paragraph or chapter).
   - [ ] 1.8.3 Generate the embeddings with sentence-transformers.
   - [ ] 1.8.4 Store them in PostgreSQL with pgvector, together with the metadata.

@@ -195,3 +195,39 @@ marries at the end (not in the sources: the expected answer is "I don't know").
 | Generation | 48.0-52.4 tokens/s | 43.4-45.8 tokens/s | 55.6-67.9 tokens/s |
 | Load time | 3.9 s | 4.8 s | 6.0 s |
 | GPU memory in use with the model loaded (`nvidia-smi`) | 6,642 MiB | 7,421 MiB | 9,914 MiB |
+
+## Chapters of the RAG books (step 1.8.1)
+
+`ai/chapters.py` on `texts.parquet` of 2026-12-08, run on 2026-12-08 (D26). Expected
+counts set by hand from the headings of each text, including the closing sections
+("CONCLUSION", "THE EPILOGUE", "CHAPTER THE LAST") and checked against the last chapter
+number of each division. Share of text in chapters = characters of the chapter texts
+divided by the characters of the staged text; the rest is front matter and headings.
+
+| Book | Chapters | Share of text in chapters |
+| --- | --- | --- |
+| 35 The Time Machine | 16 | 99.7% |
+| 36 The War of the Worlds (2 books) | 27 | 99.6% |
+| 74 The Adventures of Tom Sawyer | 36 | 98.1% |
+| 76 Adventures of Huckleberry Finn | 43 | 98.4% |
+| 98 A Tale of Two Cities (3 books) | 45 | 99.6% |
+| 105 Persuasion | 24 | 99.8% |
+| 121 Northanger Abbey | 31 | 99.6% |
+| 158 Emma (3 volumes) | 55 | 99.8% |
+| 244 A Study in Scarlet (2 parts) | 14 | 99.5% |
+| 730 Oliver Twist | 53 | 99.3% |
+| 786 Hard Times (3 books) | 37 | 99.3% |
+| 1342 Pride and Prejudice | 61 | 95.1% |
+| 1400 Great Expectations | 59 | 99.8% |
+| 1837 The Prince and the Pauper | 33 | 97.8% |
+| 2097 The Sign of the Four | 12 | 99.7% |
+| 2852 The Hound of the Baskervilles | 15 | 99.7% |
+| 4313 The Odd Women | 31 | 99.8% |
+| 5230 The Invisible Man | 29 | 99.5% |
+| 8602 The Uninhabited House | 15 | 99.7% |
+| 8954 Lady Audley's Secret | 41 | 99.9% |
+| 41286 Miss Marjoribanks | 52 | 99.7% |
+| **Total** | **729** | |
+
+Shortest chapters: 643 characters (74, "CONCLUSION"), 939 (5230, chapter VIII, which
+itself says "The eighth chapter is exceedingly brief").
