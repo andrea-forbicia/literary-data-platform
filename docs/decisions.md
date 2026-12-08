@@ -672,3 +672,24 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     chapter fails the tests instead of passing silently.
   - Adding a book means checking its chapters by hand. Fine for 21 books; for
     thousands the heuristic would be needed, measured on a sample.
+
+## D27. Chunk size: at most 256 tokens of the bge tokenizer
+
+- **Status:** accepted (step 1.8.2)
+- **Context:** the RAG splits each chapter (D26) into chunks, embedded with
+  `BAAI/bge-small-en-v1.5` (D3), which reads at most 512 tokens and silently truncates
+  the rest. Step 1.8.2 compares two strategies (fixed window with overlap, and whole
+  paragraphs); both need the same size limit for a fair comparison. The LLM context is
+  8,192 tokens (D3).
+- **Decision:** at most 256 tokens per chunk, counted with the tokenizer of the
+  embedding model, for both strategies. A chunk never crosses a chapter boundary.
+- **Alternatives considered:**
+  - *512 tokens.* More context per chunk and half the vectors. Rejected: it is exactly
+    the model ceiling, with no margin for special tokens, so a small counting
+    difference would truncate silently; and a vector summarising about 2,000
+    characters is less precise for questions about one passage.
+- **Consequences:**
+  - About twice the chunks (and vectors) of the 512 option; a long scene spans several
+    chunks.
+  - Retrieved passages are precise, and 5 to 10 of them fit easily in the LLM context.
+  - No chunk can be truncated by the embedding model.
