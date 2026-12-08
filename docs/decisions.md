@@ -823,3 +823,28 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Errors, timeouts and the response format are handled in our code and tested
     without a GPU or a running Ollama (also in CI).
   - Moving to another provider changes the URL and the body, not the rest of the RAG.
+
+## D33. Integration tests in CI: a PostgreSQL service container in GitHub Actions
+
+- **Status:** accepted (step 1.9)
+- **Context:** the integration tests (loading, constraints, rollback, pgvector) use the
+  PostgreSQL of `make up` and are skipped when it is not reachable. GitHub Actions had
+  no server, so they never ran there: a pull request could break the loading and the
+  required `lint-and-test` check would stay green.
+- **Decision:** the CI job declares a `services: postgres` container with the same
+  image as `compose.yaml` (`pgvector/pgvector:1.0.0-pg18`), a health check, and the
+  `POSTGRES_*` variables the tests already read. The job also sets
+  `REQUIRE_POSTGRES=1`: with it, an unreachable server fails the test session instead
+  of skipping it, so a broken service cannot turn the check green by silence.
+- **Alternatives considered:**
+  - *Testcontainers (`testcontainers-python`).* The tests start their own throwaway
+    container, the same way locally and in CI. Rejected: one more dependency, Docker
+    needed by every test session, and it appears less often in data engineering job
+    ads than GitHub Actions service containers.
+- **Consequences:**
+  - The CI database starts without the init script of `compose.yaml` (service
+    containers start before the checkout, so the repository cannot be mounted). It is
+    not needed: the DDL files create the `vector` extension themselves
+    (`CREATE EXTENSION IF NOT EXISTS vector`).
+  - Locally, the tests still skip without `make up`, unless `REQUIRE_POSTGRES=1` is set.
+  - The `data` tests still skip in CI: the data lake is not in the repository.
