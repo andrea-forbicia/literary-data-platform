@@ -234,3 +234,23 @@ def test_main_loads_the_latest_staging_snapshot(test_db, tmp_path):
     assert main([], environ=env_for(test_db, tmp_path)) == 0
     with psycopg.connect(test_db) as connection:
         assert count_rows(connection)["gutenberg_texts"] == 1
+
+
+@pytest.mark.integration
+def test_top_english_authors_counts_a_bilingual_book_once(test_db, tmp_path):
+    from importlib import resources
+
+    query = (
+        resources.files("literary_data_platform.transform")
+        .joinpath("sql/queries/top_english_authors.sql")
+        .read_text(encoding="utf-8")
+    )
+    with psycopg.connect(test_db) as connection:
+        load_tables(connection, staging_tables(tmp_path))
+        result = connection.execute(query).fetchall()
+    # Book 3 is in English and French: Aesop counts it once. "Anonymous" is only an
+    # editor there, and a placeholder anyway; book 2 has no authors.
+    assert result == [
+        ("Aesop", -620, -564, 1),
+        ("Jefferson, Thomas", 1743, 1826, 1),
+    ]
