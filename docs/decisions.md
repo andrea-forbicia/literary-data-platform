@@ -728,3 +728,32 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     file the next one reads, and each is testable alone.
   - A schema change in the database reloads the vectors without recomputing them.
   - One more file on disk (about 40 MB).
+
+## D29. Vector index: HNSW, with recall measured against exact search
+
+- **Status:** accepted (step 1.8.4)
+- **Context:** step 1.8.4 stores the 25,980 chunk vectors (D28) in PostgreSQL with
+  pgvector 1.0.0 (D23). Without an index every query compares the question with all
+  vectors: exact, a few milliseconds at this size, but linear in the data. pgvector
+  offers HNSW (a layered graph of neighbours) and IVFFlat (lists around centroids),
+  both approximate.
+- **Decision:** an HNSW index with cosine distance (`vector_cosine_ops`) and the
+  default parameters (`m = 16`, `ef_construction = 64`), one partial index per chunking
+  strategy, built after the bulk load. Recall@10 against exact search is measured and
+  recorded in `docs/metrics.md`.
+- **Alternatives considered:**
+  - *No index, exact search.* Always exact, no parameters, no trouble with filters, and
+    fast enough here. Rejected: it does not scale and skips the vector index, a
+    standard interview topic on pgvector; exact search stays as the reference for the
+    recall measurement.
+  - *IVFFlat.* Faster to build and smaller, but it needs the data before it is built
+    (to train the centroids) and usually has lower recall at the same speed: HNSW is
+    the default choice in pgvector's documentation.
+- **Consequences:**
+  - Queries are approximate: recall below 100% means a true neighbour can be missed;
+    `hnsw.ef_search` trades speed for recall per query.
+  - Every query filters on one strategy. A partial index per strategy
+    (`WHERE strategy = '...'`) keeps the filter inside the index; with one index for
+    both, the filter would apply after the graph search and could return fewer than k
+    rows.
+  - Building the index after `COPY` is faster than updating it row by row.
