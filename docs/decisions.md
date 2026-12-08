@@ -549,3 +549,24 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - No build step: `docker compose up` pulls the image and starts.
   - Security updates depend on the pgvector maintainers rebuilding the image on new
     `postgres` releases; the tag is pinned, so updates are a deliberate change.
+
+## D23. PostgreSQL version: 18 (image `pgvector/pgvector:1.0.0-pg18`)
+
+- **Status:** accepted (step 1.5)
+- **Context:** D5 left the PostgreSQL version to step 1.5, and D22 chose the
+  `pgvector/pgvector` image, which on 2026-12-08 had tags for PostgreSQL 15 to 19 with
+  pgvector 1.0.0. Phase 8 (optional) may move the warehouse to Cloud SQL. Its version
+  page, read on 2026-12-08, lists PostgreSQL 18 (18.6) as the default for new instances
+  and does not list 19; its extensions page gives pgvector 0.8.5 for PostgreSQL 13 and
+  later.
+- **Decision:** PostgreSQL 18, with the image tag pinned to `1.0.0-pg18`.
+- **Alternatives considered:**
+  - *PostgreSQL 19.* The newest release. Rejected: Cloud SQL does not offer it yet, so
+    phase 8 would mean moving down a major version, and the project uses no feature
+    specific to 19.
+- **Consequences:**
+  - The same major version locally and in the cloud.
+  - pgvector differs: 1.0.0 locally, 0.8.5 on Cloud SQL. What the project uses (the
+    `vector` type, distance operators, HNSW indexes) exists in both.
+  - Moving to a new major version later needs a dump and restore (or `pg_upgrade`):
+    the data files of one major version cannot be opened by another.
