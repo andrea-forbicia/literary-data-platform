@@ -67,9 +67,13 @@ rag-eval:
 	uv run python -m literary_data_platform.ai.evaluate_retrieval
 
 ## Answer a question with the RAG: make rag-ask Q="What does Darcy say about Elizabeth?"
-# Q is read by the shell from the environment ("$$Q"), where Make exports the
-# variables set on its command line: with "$(Q)" Make would paste the text into the
-# command, and quotes or backticks in the question would break it or run as commands.
+# Q is read by the shell from the environment ("$$Q"): with "$(Q)" Make would paste
+# the text into the command, and quotes or backticks would break it or run as
+# commands. Make also expands a variable when it exports it, so "$HOME" in a question
+# would arrive as "OME" and "$(shell ...)" would run: $(value Q) keeps the text as
+# typed, override wins over the command line, and export passes it to the shell.
+override Q := $(value Q)
+export Q
 rag-ask:
 	@test -n "$$Q" || { echo 'usage: make rag-ask Q="your question"' >&2; exit 2; }
 	uv run python -m literary_data_platform.ai.rag "$$Q"
