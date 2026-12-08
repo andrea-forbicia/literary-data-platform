@@ -3,9 +3,11 @@
 ``server_conninfo`` and ``test_db`` serve the integration tests (marker
 ``integration``): each test gets a new empty database on the PostgreSQL of
 ``make up``, dropped afterwards, so real data is never touched. Without a reachable
-server (for example in CI) the tests that use them are skipped.
+server they are skipped, unless ``REQUIRE_POSTGRES=1`` is set (the CI sets it, D33):
+then a missing server is an error, so a broken CI database cannot pass by skipping.
 """
 
+import os
 import uuid
 
 import psycopg
@@ -23,7 +25,9 @@ def server_conninfo():
         conninfo = postgres_conninfo()
         with psycopg.connect(conninfo, connect_timeout=2):
             pass
-    except Exception as exc:  # no settings or no server: skip, do not fail
+    except Exception as exc:  # no settings or no server: skip, unless required
+        if os.environ.get("REQUIRE_POSTGRES") == "1":
+            pytest.fail(f"PostgreSQL required (REQUIRE_POSTGRES=1) but not available: {exc}")
         pytest.skip(f"PostgreSQL not available: {exc}")
     return conninfo
 
