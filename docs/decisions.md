@@ -413,3 +413,26 @@ mapped in `docs/roadmap.md` (section "Vecchia numerazione").
     branch must be kept up to date with `main` (the `protect-main` ruleset requires it).
   - The allowed merge methods in the GitHub ruleset still include squash and rebase:
     restricting them to merge commits is a repository setting, to change by hand.
+
+## D17. Gutenberg texts: plain text from the main collection of the mirror
+
+- **Status:** accepted (step 1.3)
+- **Context:** the PGLAF mirror holds two collections (*Mirroring How-To*, read on
+  2026-12-08). The main one has the "manually curated HTML and plain text files", in
+  folders built from the digits of the ID (`1/3/4/1342/`). The generated one has files
+  made by a converter, one folder per book (`cache/epub/1342/pg1342.txt`), rebuilt in
+  batches. On 2026-12-08 all 21 books of D2 were in both.
+- **Decision:** download the plain text of the main collection.
+- **Alternatives considered:**
+  - *Generated collection.* One URL pattern for every book, so simpler code. But it is
+    converter output, and it is rebuilt often: `pg1342.txt` had `Last-Modified`
+    2026-11-16, while the curated `1342-0.txt` had 2026-09-01, so its date changes even
+    when the text does not.
+- **Consequences:**
+  - The file name is not the same for every book: 19 of the 21 have `<id>-0.txt`,
+    8602 has `8602-8.txt` and `8602.txt`, 8954 only `8954-8.txt`. The usual convention
+    is `-0` UTF-8, `-8` 8-bit (Latin-1), no suffix ASCII, but neither the page nor the
+    server (`Content-Type: text/plain`, no charset) confirms it: to be checked on the
+    bytes after the download.
+  - The raw layer stores the bytes as they arrive; the encoding is handled in staging
+    (step 1.4).
