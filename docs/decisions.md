@@ -623,6 +623,20 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - One transaction: a failed load rolls back and readers see the previous data, never
     an empty or partial table.
   - More code than `to_sql`: one `CREATE TABLE` per table.
+- **Update (2026-12-08), which snapshot is loaded:** the latest staging snapshot, and
+  it must be complete; an incomplete one stops the load with the missing files and the
+  commands to run. Found in the phase 1 code review: the catalogue and the texts are
+  staged into the folder of their own raw snapshot, so a catalogue downloaded on a day
+  without texts gives a folder without `texts.parquet`, and the load used to skip it
+  for the latest *complete* folder, loading an old catalogue without saying so.
+  - *Alternative considered:* load the catalogue and the texts from the latest
+    snapshot of each, logging both dates. Closer to two sources with their own
+    cadence, but the warehouse would mix two dates (a text joined to the metadata of
+    another day, a foreign key that may break), and every later step (chunks,
+    embeddings, RAG load) would need two dates as well.
+  - *Consequence:* refreshing the catalogue means downloading the texts again on the
+    same day (21 files, about 12 MB and 3 minutes). Independent dates per source are a
+    design question for Open Library in phase 2, where the dumps are large.
 
 ## D25. Warehouse DDL in `.sql` files inside the package
 

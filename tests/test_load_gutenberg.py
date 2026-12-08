@@ -104,11 +104,38 @@ def test_read_staging_names_the_missing_files(tmp_path):
         read_staging(tmp_path)
 
 
-def test_latest_staging_snapshot_ignores_incomplete_folders(tmp_path):
+def test_latest_staging_snapshot_does_not_fall_back_on_an_older_complete_one(tmp_path):
     tables = staging_tables(tmp_path / "raw_input")
     write_tables(tables, staging_dir(tmp_path, date(2026, 11, 8)))
     write_tables({"books": tables["books"]}, staging_dir(tmp_path, SNAPSHOT))  # partial
-    assert latest_staging_snapshot(tmp_path) == date(2026, 11, 8)
+    assert latest_staging_snapshot(tmp_path) == SNAPSHOT
+
+
+def test_latest_staging_snapshot_ignores_folders_without_staging_files(tmp_path):
+    write_tables(staging_tables(tmp_path / "raw_input"), staging_dir(tmp_path, SNAPSHOT))
+    staging_dir(tmp_path, date(2026, 12, 15)).mkdir(parents=True)
+    (staging_dir(tmp_path, date(2026, 12, 15)) / "notes.txt").write_text("not a table")
+    assert latest_staging_snapshot(tmp_path) == SNAPSHOT
+
+
+def test_main_rejects_a_catalogue_snapshot_without_texts(tmp_path, caplog):
+    # A new catalogue staged on a day without texts: the texts stay in the older
+    # snapshot. The load must stop, not load the older catalogue in silence.
+    tables = staging_tables(tmp_path / "raw_input")
+    write_tables(tables, staging_dir(tmp_path, SNAPSHOT))
+    catalogue_only = {name: table for name, table in tables.items() if name != "texts"}
+    write_tables(catalogue_only, staging_dir(tmp_path, date(2026, 12, 15)))
+    environ = {
+        "DATA_DIR": str(tmp_path),
+        "POSTGRES_HOST": "127.0.0.1",
+        "POSTGRES_PORT": "5432",
+        "POSTGRES_USER": "nobody",
+        "POSTGRES_PASSWORD": "unused",
+        "POSTGRES_DB": "unused",
+    }
+    assert main([], environ=environ) == 1
+    assert "2026-12-15: texts" in caplog.text
+    assert "make gutenberg-texts" in caplog.text
 
 
 def test_main_fails_without_postgres_settings(tmp_path, caplog):

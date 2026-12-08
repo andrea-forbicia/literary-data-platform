@@ -109,6 +109,7 @@ Edge cases found on the real file:
 
 ### Edge cases
 
+- **Incomplete snapshot:** the catalogue and the texts are staged into the folder of their own download date. A new catalogue without new texts gives a folder without `texts.parquet`. The load refuses it with the list of missing files instead of falling back on an older complete snapshot, which would load an old catalogue in silence (D24 update, from the phase 1 code review; tested: `test_main_rejects_a_catalogue_snapshot_without_texts`).
 - **Drop with CASCADE** also drops the foreign key of `rag.chunks`: after `make gutenberg-load`, run `make rag-load` again.
 - **Readers during the load** see the old tables until the commit, then the new ones: never half a load.
 

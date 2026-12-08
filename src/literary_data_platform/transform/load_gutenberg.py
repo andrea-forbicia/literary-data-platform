@@ -7,6 +7,12 @@ Input: the Parquet files of a staging snapshot (decisions D19-D21)::
 Output: the tables of ``sql/staging_gutenberg.sql`` in the ``staging`` schema
 (decisions D24 and D25), for example ``staging.gutenberg_books``.
 
+By default the latest staging snapshot is loaded, and it must have every file. The
+catalogue and the texts are staged into the folder of their own raw snapshot, so a
+catalogue downloaded on a day without texts gives a folder without ``texts.parquet``.
+Such a folder is an error, not a reason to fall back on an older complete snapshot:
+that would load an old catalogue without saying so.
+
 Everything happens in one transaction:
 
 1. run the DDL file, which drops and recreates the tables;
@@ -75,12 +81,16 @@ def read_staging(folder: Path) -> dict[str, pd.DataFrame]:
     """Read every Parquet file of ``TABLES`` from a staging folder.
 
     Raises:
-        StagingError: a file is missing (the staging has not run, or not completely).
+        StagingError: a file is missing: the staging has not run, or the raw catalogue
+            and texts of this snapshot date are not both there.
     """
     missing = [name for name in TABLES if not (folder / f"{name}.parquet").is_file()]
     if missing:
         raise StagingError(
-            f"missing staging files in {folder}: {', '.join(missing)}; run make gutenberg-staging"
+            f"missing staging files in {folder}: {', '.join(missing)}. A snapshot needs "
+            "the catalogue and the texts of the same date: download both today "
+            "(make gutenberg-catalog and make gutenberg-texts) and run make "
+            "gutenberg-staging, or load an older snapshot with --date"
         )
     return {name: pd.read_parquet(folder / f"{name}.parquet") for name in TABLES}
 
@@ -160,10 +170,14 @@ def count_rows(connection: psycopg.Connection[Any]) -> dict[str, int]:
 
 
 def latest_staging_snapshot(data_dir: Path) -> date:
-    """The most recent staging snapshot date with every Parquet file.
+    """The most recent staging snapshot date with at least one Parquet file.
+
+    The snapshot is not checked for completeness here: ``read_staging`` rejects an
+    incomplete one. Skipping it in favour of an older complete snapshot would load an
+    old catalogue silently.
 
     Raises:
-        StagingError: no snapshot is complete.
+        StagingError: no snapshot has any staging file.
     """
     root = data_dir / "staging" / "gutenberg"
     snapshots = []
@@ -172,10 +186,10 @@ def latest_staging_snapshot(data_dir: Path) -> date:
             snapshot = date.fromisoformat(folder.name)
         except ValueError:
             continue  # not a snapshot folder
-        if all((folder / f"{name}.parquet").is_file() for name in TABLES):
+        if any((folder / f"{name}.parquet").is_file() for name in TABLES):
             snapshots.append(snapshot)
     if not snapshots:
-        raise StagingError(f"no complete staging snapshot under {root}: run make gutenberg-staging")
+        raise StagingError(f"no staging snapshot under {root}: run make gutenberg-staging")
     return max(snapshots)
 
 
@@ -189,7 +203,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         "--date",
         type=date.fromisoformat,
         default=None,
-        help="staging snapshot date, YYYY-MM-DD (default: the latest complete one)",
+        help="staging snapshot date, YYYY-MM-DD (default: the latest one, which must be complete)",
     )
     args = parser.parse_args(argv)
 
