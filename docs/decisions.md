@@ -531,3 +531,21 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Same format as the catalogue staging; chunking and Spark read one file.
   - The cleaning metadata is data that quality checks can query.
   - To look at a text you need pandas, not an editor.
+
+## D22. PostgreSQL image: `pgvector/pgvector`
+
+- **Status:** accepted (step 1.5)
+- **Context:** D5 chose PostgreSQL with the pgvector extension. Step 1.5 runs it in
+  Docker Compose, so it needs an image with the extension installed.
+- **Decision:** the image published by the pgvector project, `pgvector/pgvector`: the
+  official `postgres` image with the extension already built. Its tags pin both
+  versions (`<pgvector>-pg<postgres>`, for example `1.0.0-pg18`); the PostgreSQL major
+  version is a separate choice.
+- **Alternatives considered:**
+  - *Our own Dockerfile (`FROM postgres` plus building pgvector).* Full control and a
+    Dockerfile exercise. Rejected: one more build to maintain and slower setup, with no
+    concrete benefit here; Dockerfiles come anyway for Spark and the API.
+- **Consequences:**
+  - No build step: `docker compose up` pulls the image and starts.
+  - Security updates depend on the pgvector maintainers rebuilding the image on new
+    `postgres` releases; the tag is pinned, so updates are a deliberate change.
