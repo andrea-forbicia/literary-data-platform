@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test gutenberg-catalog gutenberg-texts gutenberg-staging
+.PHONY: setup lint format test up down gutenberg-catalog gutenberg-texts gutenberg-staging
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -24,6 +24,14 @@ format:
 ## Run the whole pytest suite.
 test:
 	uv run pytest
+
+## Start the local services (PostgreSQL) and wait until they are healthy.
+up:
+	docker compose up -d --wait
+
+## Stop and remove the containers; the data volume is kept.
+down:
+	docker compose down
 
 ## Download the Project Gutenberg catalogue into $DATA_DIR/raw/gutenberg/<today>/.
 gutenberg-catalog:

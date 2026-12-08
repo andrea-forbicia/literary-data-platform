@@ -69,8 +69,8 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 | Languages | Python 3.11+, SQL | decided |
 | Python environment | uv, version to pin | decided (phase 0) |
 | Lint and format | ruff (`ruff check` and `ruff format`, no black), version to pin | decided (phase 0) |
-| Warehouse | PostgreSQL, version to pin | decided (phase 0) |
-| Vector database | pgvector inside PostgreSQL | decided (phase 0) |
+| Warehouse | PostgreSQL 18, image `pgvector/pgvector:1.0.0-pg18` in Docker Compose | decided (phase 0, version in step 1.5: D22, D23) |
+| Vector database | pgvector 1.0.0 inside PostgreSQL | decided (phase 0) |
 | Embeddings | sentence-transformers, model to choose | to decide (phase 1, step 1.7) |
 | LLM | Ollama, model to choose | to decide (phase 1, step 1.7) |
 | Data lake | Object storage with an S3 API. MinIO community is no longer maintained: alternatives SeaweedFS or Garage. The code uses the S3 API, so the backend changes only through configuration | to decide (phase 2) |
@@ -101,6 +101,8 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make lint`: `ruff check .` and `ruff format --check .`, without changing files (what the CI runs)
 - `make format`: fixes with `ruff check --fix .` and reformats with `ruff format .`
 - `make test`: runs the whole pytest suite
+- `make up`: starts PostgreSQL with pgvector (`compose.yaml`) and waits until it is healthy; needs the `POSTGRES_*` variables in `.env`
+- `make down`: stops and removes the containers; the data volume `literary-data-platform_postgres-data` is kept
 - Single test: `uv run pytest tests/test_file.py::test_name`
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
@@ -108,7 +110,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 
 The Python commands load `.env` with python-dotenv (variables already set in the shell win), both with `make` and with `python -m`: copy `.env.example` to `.env` before the commands that download data.
 
-To add when the files they need exist: `make up` / `make down` (Docker Compose stack, phase 1, step 1.5) and `make run-pipeline` (whole pipeline).
+To add when the files they need exist: `make run-pipeline` (whole pipeline).
 
 ## Repository structure
 
@@ -123,6 +125,7 @@ src/literary_data_platform/
   api/         FastAPI
 dags/          Airflow DAGs (thin: they call the package code)
 infra/         Terraform
+docker/        files mounted into the Compose services (PostgreSQL init scripts)
 tests/
 docs/          reference documents (see below)
 ```
