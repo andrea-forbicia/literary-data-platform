@@ -860,6 +860,21 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Errors, timeouts and the response format are handled in our code and tested
     without a GPU or a running Ollama (also in CI).
   - Moving to another provider changes the URL and the body, not the rest of the RAG.
+- **Update (2026-12-08), prompt size check (phase 1 code review):** the prompt must fit
+  in half of `num_ctx`; a reported `prompt_eval_count` above `num_ctx // 2` is an
+  error. Measured (`docs/metrics.md`): Ollama 0.40.19 cuts a prompt longer than the
+  window to `num_ctx / 2 + 2` tokens, dropping its start (our passages), and reports
+  that count. The first check (`prompt_eval_count >= num_ctx`) could never fire, and
+  its test simulated a count Ollama does not return.
+  - *Alternative considered:* count the prompt tokens before sending and refuse over a
+    budget. It does not depend on how Ollama truncates, but the exact Llama 3.1
+    tokenizer is gated on Hugging Face and Ollama has no tokenize endpoint
+    (`/api/tokenize` answers 404), so it would be an estimate (bge tokenizer as a
+    proxy, or characters / 4) to calibrate.
+  - *Consequences:* half the window is left for the answer. With `LLM_NUM_CTX` 4096
+    the prompt can be 2,048 tokens; the real ones are 1,119-1,572 with `RAG_TOP_K` 5.
+    The check relies on a measured, undocumented behaviour of Ollama: a new Ollama
+    version means measuring it again (the table in `docs/metrics.md`).
 
 ## D33. Integration tests in CI: a PostgreSQL service container in GitHub Actions
 

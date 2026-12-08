@@ -115,10 +115,28 @@ def test_chat_sends_model_messages_and_options_without_streaming():
 
 
 @responses.activate
-def test_a_prompt_that_fills_the_context_window_is_an_error():
-    responses.post(CHAT_URL, json=ollama_body("Answer.", prompt_tokens=4096))
+def test_a_truncated_prompt_is_an_error():
+    # Ollama 0.40.19 cuts a prompt longer than the window to num_ctx / 2 + 2 tokens and
+    # reports that count (measured with 1024, 2048 and 4096): never num_ctx itself.
+    responses.post(CHAT_URL, json=ollama_body("Answer.", prompt_tokens=4096 // 2 + 2))
     with requests.Session() as session, pytest.raises(LLMError, match="LLM_NUM_CTX"):
         chat(session, SETTINGS, build_messages("Q?", [hit(1)]))
+
+
+@responses.activate
+@pytest.mark.parametrize("prompt_tokens", [4096 // 2 + 1, 4096])
+def test_a_prompt_over_half_the_window_is_an_error(prompt_tokens):
+    responses.post(CHAT_URL, json=ollama_body("Answer.", prompt_tokens=prompt_tokens))
+    with requests.Session() as session, pytest.raises(LLMError, match="over half"):
+        chat(session, SETTINGS, build_messages("Q?", [hit(1)]))
+
+
+@responses.activate
+def test_a_prompt_of_exactly_half_the_window_is_accepted():
+    responses.post(CHAT_URL, json=ollama_body("Answer [1].", prompt_tokens=4096 // 2))
+    with requests.Session() as session:
+        reply = chat(session, SETTINGS, build_messages("Q?", [hit(1)]))
+    assert reply.prompt_tokens == 2048
 
 
 @responses.activate

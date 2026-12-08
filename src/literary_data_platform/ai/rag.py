@@ -13,8 +13,12 @@ The flow:
    number that matches no passage is reported as an invalid citation.
 
 ``LLM_NUM_CTX`` must hold the system prompt, the passages and the answer. Ollama
-silently drops the start of a prompt longer than the window, so a prompt that fills
-it is an error here.
+silently drops the start of a prompt longer than the window: the passages, which come
+before the question. Measured on Ollama 0.40.19 (D32 update), a truncated prompt is
+cut to ``num_ctx / 2 + 2`` tokens and reported with that count, never with
+``num_ctx``. So the prompt must fit in half the window: a reported count above
+``num_ctx // 2`` is a truncated prompt, or one that leaves less than half the window
+for the answer, and both are errors here.
 
 Run it with ``make rag-ask Q="..."`` or::
 
@@ -135,6 +139,16 @@ def build_messages(question: str, hits: Sequence[Hit]) -> list[dict[str, str]]:
     ]
 
 
+def prompt_budget(num_ctx: int) -> int:
+    """Most prompt tokens accepted with a window of ``num_ctx`` tokens: half of it.
+
+    Ollama 0.40.19 cuts a prompt longer than the window to ``num_ctx / 2 + 2`` tokens,
+    so a reported count above half the window may be a truncated prompt. The other half
+    is left for the answer.
+    """
+    return num_ctx // 2
+
+
 def chat(
     session: requests.Session, settings: LLMSettings, messages: list[dict[str, str]]
 ) -> LLMReply:
@@ -142,7 +156,7 @@ def chat(
 
     Raises:
         LLMError: connection failure, timeout, HTTP error, unexpected body, or a prompt
-            that filled the context window (Ollama would have cut its start).
+            over half the context window (Ollama may have cut its start).
     """
     body = {
         "model": settings.model,
@@ -161,10 +175,11 @@ def chat(
         raise LLMError(f"unexpected answer from Ollama: {exc!r}") from exc
 
     prompt_tokens = int(data.get("prompt_eval_count", 0))
-    if prompt_tokens >= settings.num_ctx:
+    if prompt_tokens > prompt_budget(settings.num_ctx):
         raise LLMError(
-            f"the prompt ({prompt_tokens} tokens) fills the context window of "
-            f"{settings.num_ctx}: raise LLM_NUM_CTX or lower RAG_TOP_K"
+            f"the prompt ({prompt_tokens} tokens) is over half the context window of "
+            f"{settings.num_ctx} tokens, so Ollama may have cut its start: raise "
+            "LLM_NUM_CTX or lower RAG_TOP_K"
         )
     return LLMReply(
         text=text.strip(),

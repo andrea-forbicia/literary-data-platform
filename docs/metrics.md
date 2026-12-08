@@ -380,3 +380,27 @@ evaluation set and one outside the 21 books, read by hand. Times are Ollama's
 Prompts were 1,119-1,572 tokens, well inside the 4,096 window; answers took 0.5-2.9 s
 once the model was loaded. 5 of 8 answers are right and cited, 2 are right declines,
 and every citation pointed to a retrieved passage (no invalid numbers).
+
+## Ollama with a prompt longer than the context window
+
+Measured on 2026-12-08 during the phase 1 code review, Ollama 0.40.19 with
+`llama3.1:8b`, `POST /api/chat`, `temperature` 0, `num_predict` 20-40, prompts made of
+one repeated English sentence. Counts are Ollama's `prompt_eval_count`.
+
+| Prompt | `num_ctx` | Reported prompt tokens |
+| --- | --- | --- |
+| about 590 tokens | 4,096 | 586 |
+| the same prompt again (prefix in the cache) | 4,096 | 586 |
+| about 1,500 tokens | 2,048 | 1,566 |
+| about 3,000 tokens | 4,096 | 2,966 |
+| the same 3,000 tokens | 1,024 | 514 |
+| about 6,000 tokens | 2,048 | 1,026 |
+| about 6,000 tokens | 4,096 | 2,050 |
+
+- A prompt that fits is counted whole, also when its prefix is cached.
+- A prompt longer than the window is cut without any error to `num_ctx / 2 + 2` tokens,
+  and that is the count reported: never `num_ctx`.
+- The start is dropped: with "The secret word is PELICAN." at the start of a 3,000-token
+  prompt and `num_ctx` 1,024, the model answered "times".
+- `POST /api/tokenize` answers 404: Ollama 0.40.19 cannot count tokens without running
+  the prompt.

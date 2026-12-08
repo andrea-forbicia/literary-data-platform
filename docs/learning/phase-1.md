@@ -262,7 +262,7 @@ For "what happens in chapter 3 of this book" the answer must come from the text 
 
 ### Edge cases
 
-- **Prompt longer than the context window:** Ollama silently drops the start of the prompt. If the prompt token count reaches `num_ctx`, the code raises an error instead of accepting an answer built on a truncated context. The real prompts were 1,119-1,572 tokens.
+- **Prompt longer than the context window:** Ollama silently drops the start of the prompt, which is where our passages are. Measured on Ollama 0.40.19: a prompt that does not fit is cut to `num_ctx / 2 + 2` tokens and reported with that count, never with `num_ctx`. So the code requires the prompt to fit in **half the window** (the other half is for the answer): a reported count above `num_ctx // 2` is an error instead of an answer built on a truncated context. The first version checked `>= num_ctx`, which could never fire; the code review found it by measuring (D32 update). The real prompts were 1,119-1,572 tokens, against a budget of 2,048.
 - **No passage retrieved** (filters matching no book): the model is not called.
 - **Ollama down, HTTP error, unexpected body:** `LLMError` with the cause. All tested with `responses`, without a GPU.
 
