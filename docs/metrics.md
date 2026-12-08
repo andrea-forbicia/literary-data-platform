@@ -115,3 +115,30 @@ Step 1.5, measured on 2026-12-08 on the development machine.
 | `make up` until healthy with the image and volume already present | 5.8 s |
 | Memory of the idle container (`docker stats`) | 24.7 MiB |
 | Memory visible to Docker in WSL2 (`docker stats`, no `.wslconfig`) | 15.5 GiB |
+
+## Gutenberg staging loaded into PostgreSQL
+
+Load of the 2026-12-08 staging snapshot into the `staging` schema, run on 2026-12-08
+with `make gutenberg-load` (step 1.6, D24, D25), PostgreSQL 18.7 in Docker Compose.
+Row counts made in the database after the load (`count(*)`); sizes with
+`pg_total_relation_size` and `pg_database_size`; time and memory with
+`/usr/bin/time -v`.
+
+| Measure | Value |
+| --- | --- |
+| Rows loaded (7 tables) | 700,134 |
+| `gutenberg_books` | 79,769 |
+| `gutenberg_authors` | 36,958 |
+| `gutenberg_book_authors` | 110,522 |
+| `gutenberg_book_languages` | 79,997 |
+| `gutenberg_book_subjects` | 186,598 |
+| `gutenberg_book_bookshelves` | 206,269 |
+| `gutenberg_texts` | 21 |
+| Rows equal to the Parquet files | yes, all 7 tables |
+| Constraints violated by the real data (keys, checks) | 0 |
+| Load time (DDL, COPY and commit), first run | 3.4 s |
+| Load time, second run (tables dropped and reloaded) | 4.1 s |
+| Wall-clock time of the command, first run | 4.6 s |
+| Peak memory of the loader (maximum resident set size) | 398 MB |
+| Size of the `staging` schema (tables, indexes, TOAST) | 82 MB |
+| Size of the database | 90 MB |
