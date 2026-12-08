@@ -241,7 +241,10 @@ was re-tokenized alone after the build: its count equals `n_tokens` and none is 
 256. "Starts mid-sentence": the first character (after opening quotes) is not a capital
 or digit; "ends mid-sentence": the text does not end with `.`, `!` or `?` (and optional
 closing quotes). Time and memory of the whole command with `/usr/bin/time -v`, both
-strategies, on CPU.
+strategies, on CPU. Rebuilt the same day after the fix of the phase 1 code review
+(D27 update: the window after a shortened one starts where it really ended): the
+`paragraph` chunks are identical, 1,616 `fixed` chunks moved by a few tokens, and the
+numbers below are those of the rebuild.
 
 | Measure | `fixed` | `paragraph` |
 | --- | --- | --- |
@@ -249,9 +252,9 @@ strategies, on CPU.
 | Tokens per chunk, 5th / 25th / 50th / 75th / 95th percentile | 224 / 256 / 256 / 256 / 256 | 111 / 185 / 222 / 242 / 254 |
 | Smallest chunk (tokens) | 33 | 7 |
 | Chunks under 64 tokens | 85 | 154 |
-| Tokens in all chunks (overlap included) | 3,149,987 | 2,770,026 |
-| Chunks that start mid-sentence | 85.3% | 0.3% |
-| Chunks that end mid-sentence | 89.8% | 5.4% |
+| Tokens in all chunks (overlap included) | 3,150,170 | 2,770,026 |
+| Chunks that start mid-sentence | 85.4% | 0.3% |
+| Chunks that end mid-sentence | 89.7% | 5.4% |
 
 | Measure | Value |
 | --- | --- |
@@ -261,8 +264,9 @@ strategies, on CPU.
 | Sentences over 256 tokens (cut with the window) | 12 |
 | Characters per token (both strategies) | 4.2 |
 | Fixed windows that re-tokenized longer than the window, before the fix that shortens them (first run) | 240, of which 183 over 256 tokens (at most 257 + 2 special tokens) |
-| Wall-clock time of `make rag-chunks` | 32.0 s |
-| Peak memory | 1.13 GB |
+| `fixed` chunks whose bounds moved with the fix (rebuild against the first build) | 1,616 of 12,616 |
+| Wall-clock time of `make rag-chunks` (first build / rebuild) | 32.0 s / 33.8 s |
+| Peak memory (first build / rebuild) | 1.13 GB / 0.99 GB |
 | Size of `.venv` after installing sentence-transformers (torch with CUDA) | 5.8 GB |
 
 ## Embeddings of the RAG chunks (step 1.8.3)
@@ -272,16 +276,18 @@ strategies, on CPU.
 on the RTX 4060 Ti. Run time of the encoding from the command's log; wall-clock time
 and memory with `/usr/bin/time -v` (it includes loading Python, the model and the
 files). The checks on a random sample of 500 chunks (`random_state=7`) were made after
-the run in a separate Python session.
+the first run in a separate Python session. Re-run the same day on the rebuilt chunks
+(see above): encoding, wall-clock time, memory and norms below are of the re-run; the
+sample checks are of the first run and were not repeated.
 
 | Measure | Value |
 | --- | --- |
 | Chunks embedded (both strategies) | 25,980 |
 | Dimension, type | 384, float32 |
 | Vector length (norm), min / max | 0.9999999 / 1.0000001 |
-| Encoding time on the GPU | 49.1 s (529 chunks/s) |
-| Wall-clock time of the command | 1 min 21 s |
-| Peak memory of the process (RAM) | 1.98 GB |
+| Encoding time on the GPU (first run / re-run) | 49.1 s (529 chunks/s) / 49.6 s (524 chunks/s) |
+| Wall-clock time of the command (first run / re-run) | 1 min 21 s / 1 min 0 s |
+| Peak memory of the process (RAM, first run / re-run) | 1.98 GB / 1.96 GB |
 | Peak GPU memory allocated by PyTorch (500-chunk sample, batch 64) | 422 MiB |
 | Size of `embeddings.parquet` | 40.6 MB |
 | Same 500 chunks again on the GPU: largest difference of a value | 1.5e-7 |
@@ -306,18 +312,24 @@ included), every query unprepared.
 | Measure | Value |
 | --- | --- |
 | Rows in `rag.chunks` | 25,980 |
-| Load time (DDL, COPY, indexes, ANALYZE) | 4.1 s |
-| Time to build the two HNSW indexes (`m` 16, `ef_construction` 64) | 2.3 s |
+| Load time (DDL, COPY, indexes, ANALYZE), first run / re-run | 4.1 s / 3.4 s |
+| Time to build the two HNSW indexes (`m` 16, `ef_construction` 64), first run / re-run | 2.3 s / 1.8 s |
 | Table size (TOAST included) / HNSW index `fixed` / HNSW index `paragraph` | 71 MB / 25 MB / 26 MB |
 | Total size of `rag.chunks` with all indexes | 123 MB |
-| Wall-clock time of the command / peak memory | 26.3 s / 851 MB |
+| Wall-clock time of the command / peak memory, first run | 26.3 s / 851 MB |
+| Wall-clock time of the command / peak memory, re-run | 26.4 s / 858 MB |
 
-| Strategy | `ef_search` | Recall@10 | HNSW query (median) | Exact query (median) |
+Re-run on the rebuilt chunks the same day (see "Chunks of the RAG books"). The
+`paragraph` rows are identical to the first run, yet their recall moved: pgvector
+draws the level of each node at random while building HNSW, so every build is a
+slightly different graph. Differences of a few tenths of a point are that noise.
+
+| Strategy | `ef_search` | Recall@10, first run / re-run | HNSW query (median), re-run | Exact query (median), re-run |
 | --- | --- | --- | --- | --- |
-| `fixed` | 40 (default) | 99.15% | 0.75 ms | 20.1 ms |
-| `fixed` | 100 | 99.70% | 1.13 ms | 20.0 ms |
-| `paragraph` | 40 (default) | 99.10% | 0.72 ms | 20.7 ms |
-| `paragraph` | 100 | 99.60% | 1.08 ms | 20.5 ms |
+| `fixed` | 40 (default) | 99.15% / 98.60% | 0.81 ms | 20.5 ms |
+| `fixed` | 100 | 99.70% / 99.60% | 1.23 ms | 20.6 ms |
+| `paragraph` | 40 (default) | 99.10% / 99.25% | 0.87 ms | 21.4 ms |
+| `paragraph` | 100 | 99.60% / 99.65% | 1.34 ms | 21.6 ms |
 
 ## Retrieval evaluation (step 1.8.5)
 
@@ -327,14 +339,17 @@ test), `BAAI/bge-small-en-v1.5`, HNSW with `ef_search` 40 and iterative scan, k 
 question is a hit at k when one of the first k chunks comes from the chapter that
 answers it; MRR@10 is the mean of 1 / rank of the first such chunk (0 if none). One
 question = 2.9 percentage points. Results per question in
-`rag/gutenberg/2026-12-08/retrieval_eval.csv`; the whole run takes 11.7 s.
+`rag/gutenberg/2026-12-08/retrieval_eval.csv`; the whole run takes 11.7 s. Re-run the
+same day on the rebuilt chunks: the `paragraph` rows did not change; the `fixed` rows
+below are of the re-run (before the fix: hit@10 52.9% without filter, 58.8% and 61.8%
+with the book filter).
 
 | Strategy | Query prefix | Filter | hit@1 | hit@5 | hit@10 | MRR@10 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `fixed` | no | none | 23.5% | 44.1% | 52.9% | 0.328 |
-| `fixed` | no | right book | 26.5% | 50.0% | 58.8% | 0.365 |
-| `fixed` | yes | none | 23.5% | 47.1% | 52.9% | 0.326 |
-| `fixed` | yes | right book | 26.5% | 50.0% | 61.8% | 0.366 |
+| `fixed` | no | none | 23.5% | 47.1% | 55.9% | 0.341 |
+| `fixed` | no | right book | 26.5% | 52.9% | 64.7% | 0.382 |
+| `fixed` | yes | none | 23.5% | 47.1% | 55.9% | 0.332 |
+| `fixed` | yes | right book | 26.5% | 52.9% | 64.7% | 0.375 |
 | `paragraph` | no | none | 26.5% | 58.8% | 70.6% | 0.405 |
 | `paragraph` | no | right book | 26.5% | 64.7% | 73.5% | 0.427 |
 | `paragraph` | yes | none | 38.2% | 58.8% | 70.6% | 0.484 |

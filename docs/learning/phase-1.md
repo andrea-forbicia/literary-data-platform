@@ -181,13 +181,14 @@ The chunks never cross a chapter boundary, so every chunk can cite "book, chapte
 | Pros | simple, predictable size, the overlap keeps a sentence that falls on a boundary | follows the structure of the text: a chunk is a whole idea, a whole exchange of dialogue |
 | Cons | cuts sentences and scenes at arbitrary points | variable size, more code (sentence splitting, abbreviations like "Mr.") |
 | Chunks | 12,616 | 13,364 |
-| hit@10 without filter | 52.9% | 70.6% |
+| hit@10 without filter | 55.9% | 70.6% |
 
 Why 256 and not 512: smaller chunks are more precise for retrieval and leave room for 5 of them in the LLM prompt.
 
 ### Edge cases
 
 - **Token counts must be real:** the chunk text is cut from the token offsets, and every count was checked by re-tokenizing the text. The first version had 183 windows over 256 after re-tokenizing, because WordPiece tokenizes a slice differently from the whole text. Fixed by shortening the window until the slice fits.
+- **The window after a shortened one** starts where the shortened one really ended, minus the overlap, and at least one token further than the previous start. The first version planned every window in advance: a window shortened by more than the overlap would have left tokens in no chunk, and a window shortened down to the overlap would have restarted at the same token forever. Found in the code review (D27 update); never happened on the real data, but possible with overlap 0. Tests: `test_the_window_after_a_shortened_one_starts_where_it_really_ended`, `test_a_window_shortened_down_to_the_overlap_still_moves_forward`.
 - **Abbreviations:** "Mr. Darcy" must not end a sentence.
 
 ---
@@ -203,7 +204,7 @@ Exact search compares the question with every vector: correct, but linear in the
 
 ### Measured, not assumed
 
-**recall@10** = share of the exact top 10 that HNSW also returns. 99.1% at `ef_search` 40, 0.75 ms per query against 20 ms exact. One **partial index per strategy** (`WHERE strategy = 'fixed'`), built after the `COPY`: building once at the end is faster than updating the graph row by row.
+**recall@10** = share of the exact top 10 that HNSW also returns. 98.6-99.3% at `ef_search` 40, about 0.8 ms per query against 21 ms exact. HNSW building is random (the level of each node is drawn at random), so two builds on the same rows give slightly different recall. One **partial index per strategy** (`WHERE strategy = 'fixed'`), built after the `COPY`: building once at the end is faster than updating the graph row by row.
 
 ### Traps found while measuring
 
@@ -228,7 +229,7 @@ The question is embedded with the prefix, and the 5 closest `paragraph` chunks a
 
 | Configuration | hit@1 | hit@10 | MRR@10 |
 | --- | --- | --- | --- |
-| fixed, no filter | 23.5% | 52.9% | 0.33 |
+| fixed, no filter | 23.5% | 55.9% | 0.34 |
 | paragraph, no prefix | 26.5% | 70.6% | 0.41 |
 | paragraph, with prefix (chosen, D31) | 38.2% | 70.6% | 0.48 |
 

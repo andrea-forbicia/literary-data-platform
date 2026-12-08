@@ -722,6 +722,19 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   cutting long paragraphs with the fixed window, reuses code but cuts the densest
   paragraphs mid-sentence and makes the two strategies partly identical: rejected.
   A wrong sentence split loses no text, it only moves a cut.
+- **Update (2026-12-08), window after a shortened one:** a window whose slice
+  re-tokenizes over 256 tokens is shortened; the next window now starts 32 tokens
+  before the end of the window *as kept*, and at least one token after the start of
+  the previous one. Found in the phase 1 code review: the windows were planned in
+  advance, so a window shortened by more than the overlap would have left tokens in no
+  chunk (never on the real data, where the shortening is 1-2 tokens, but possible with
+  `CHUNK_OVERLAP=0`, which the configuration allows).
+  - *Alternative considered:* keep the planned windows and stop the run when a gap
+    appears. The real chunks would not change, but the defect would stay, as a crash
+    instead of a silent loss, and the overlap would stay irregular.
+  - *Consequence:* the overlap is always exactly 32 tokens. The rebuild moved 1,616
+    `fixed` chunks by a few tokens (same count, 12,616); the `paragraph` chunks are
+    identical. Numbers in `docs/metrics.md`.
 
 ## D28. Chunk embeddings: computed into Parquet, loaded into pgvector afterwards
 
@@ -804,7 +817,9 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   Filters (book, author, language) only when the question names them.
 - **Alternatives considered:**
   - *`fixed` chunks.* Rejected: hit@10 52.9% against 70.6% without filter, about 6
-    questions out of 34, more than the noise of a set this small. A window cut at a
+    questions out of 34, more than the noise of a set this small. After the window fix
+    of the phase 1 code review (D27 update) `fixed` reaches 55.9%: still 5 questions
+    behind, so the decision stands. A window cut at a
     token count splits scenes and dialogue; a paragraph carries a whole idea.
   - *`paragraph` without the prefix.* Same hit@10 (70.6%), but the right chapter comes
     first less often: hit@1 26.5% against 38.2% (4 questions), MRR 0.405 against 0.484.
