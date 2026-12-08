@@ -106,7 +106,10 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         model_name = require_env("EMBEDDING_MODEL", environ)
         batch_size = int(require_env("EMBEDDING_BATCH_SIZE", environ))
         snapshot = args.date or latest_chunks_snapshot(data_dir)
-        chunks = pd.read_parquet(rag_dir(data_dir, snapshot) / "chunks.parquet")
+        source = rag_dir(data_dir, snapshot) / "chunks.parquet"
+        if not source.is_file():  # only possible with --date
+            raise StagingError(f"{source} is missing: run make rag-chunks")
+        chunks = pd.read_parquet(source)
     except (SettingError, StagingError, ValueError) as exc:
         logger.error("%s", exc)
         return 1

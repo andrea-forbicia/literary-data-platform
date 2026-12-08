@@ -87,6 +87,12 @@ def test_main_reports_missing_settings(tmp_path, caplog):
     assert "EMBEDDING_BATCH_SIZE is not set" in caplog.text
 
 
+def test_main_reports_a_date_without_chunks(tmp_path, caplog):
+    environ = {"DATA_DIR": str(tmp_path), "EMBEDDING_MODEL": MODEL, "EMBEDDING_BATCH_SIZE": "8"}
+    assert main(["--date", "2026-12-15"], environ=environ) == 1
+    assert "chunks.parquet is missing: run make rag-chunks" in caplog.text
+
+
 @pytest.mark.data
 def test_the_real_model_gives_384_normalised_and_meaningful_vectors():
     load_env_file()
