@@ -170,14 +170,14 @@ Result: a repository that is understood in two minutes and a story I can tell wi
   - [ ] 6.5.1 Re-enable the GitHub line in the Contact section (ready, commented out).
   - [ ] 6.5.2 Add a bullet on the project with real numbers, taken from `docs/metrics.md`.
   - [ ] 6.5.3 Add to the skills only the tools really used.
-
-**Understand and explain**
-- [ ] A 3-minute story: the problem, the architecture, a hard choice, a mistake and what I learned, what I would improve.
-- [ ] A 10-minute deep dive, phase by phase, without looking at the code.
-- [ ] Draw the architecture on a whiteboard from memory.
-- [ ] `docs/interview.md` with at least 20 likely questions and my answers.
-- [ ] Mock interview with Claude Code, one in Italian and one in English, with an assessment of the answers.
-- [ ] Be able to say what I would do with more time or in production (scalability, monitoring, costs, security).
+- [ ] 6.6 Interview preparation:
+  - [ ] 6.6.1 A 3-minute story: the problem, the architecture, a hard choice, a mistake and what I learned, what I would improve.
+  - [ ] 6.6.2 A 10-minute deep dive, phase by phase, without looking at the code.
+  - [ ] 6.6.3 Draw the architecture on a whiteboard from memory.
+  - [ ] 6.6.4 `docs/interview.md` with at least 20 likely questions and my answers.
+  - [ ] 6.6.5 Mock interview with Claude Code, one in Italian and one in English, with an assessment of the answers.
+  - [ ] 6.6.6 What I would do with more time or in production (scalability, monitoring, costs, security).
+- [ ] Note `docs/learning/phase-6.md` written.
 
 ## Phase 7 - Extensions [Optional]
 Result: one or more extra pieces, chosen among streaming, text-to-SQL and infrastructure as code, only if time allows.
