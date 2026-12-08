@@ -570,3 +570,26 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     `vector` type, distance operators, HNSW indexes) exists in both.
   - Moving to a new major version later needs a dump and restore (or `pg_upgrade`):
     the data files of one major version cannot be opened by another.
+
+## D24. Loading the staging tables into PostgreSQL: psycopg 3, explicit DDL, COPY
+
+- **Status:** accepted (step 1.6)
+- **Context:** step 1.6 loads the seven staging Parquet files (D19-D21), about 700,000
+  rows in all, into PostgreSQL (D23). The load must be repeatable without duplicating
+  rows, and the warehouse schema is a piece to explain in interviews.
+- **Decision:** psycopg 3 as the driver; tables created with hand-written `CREATE
+  TABLE` statements, with primary and foreign keys, in a `staging` schema; data loaded
+  with `COPY`; every run empties and reloads the tables (`TRUNCATE` and `COPY`) inside
+  one transaction.
+- **Alternatives considered:**
+  - *SQLAlchemy and `pandas.DataFrame.to_sql`.* One line per table, and SQLAlchemy is
+    common in job ads. Rejected: column types are inferred and there are no primary or
+    foreign keys; it sends `INSERT` statements, slow without extra settings; and
+    `if_exists="replace"` drops and recreates the table outside our transaction, so a
+    failed run can leave a table missing or half full.
+- **Consequences:**
+  - The schema is ours, constraint by constraint: the database rejects a load that
+    breaks a key, a free quality check on every run.
+  - One transaction: a failed load rolls back and readers see the previous data, never
+    an empty or partial table.
+  - More code than `to_sql`: one `CREATE TABLE` per table.
