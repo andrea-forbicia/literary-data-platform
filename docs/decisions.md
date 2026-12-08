@@ -693,3 +693,10 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     chunks.
   - Retrieved passages are precise, and 5 to 10 of them fit easily in the LLM context.
   - No chunk can be truncated by the embedding model.
+- **Update (2026-12-08), overlap of the fixed window:** 32 tokens (about 12% of 256).
+  A sentence cut at the end of a window appears whole at the start of the next one.
+  The alternative, no overlap, has no duplicates and the fewest chunks, but every cut
+  can split a sentence or a line of dialogue between two vectors, the known weakness of
+  fixed windows: rejected so that the comparison with the paragraph strategy is fair.
+  Cost: about 12% more chunks, and neighbouring chunks may be retrieved together with
+  repeated text, to handle in retrieval (step 1.8.5).
