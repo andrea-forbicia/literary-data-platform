@@ -343,3 +343,25 @@ question = 2.9 percentage points. Results per question in
 Without a filter the first chunk comes from the right book in 82-88% of the questions.
 6 questions are never answered in the first 10 by any configuration (q02 Darcy at the
 assembly, q14, q15, q17, q18, q34).
+
+## RAG answers with `llama3.1:8b` (step 1.8.6)
+
+`ai/rag.py` on 2026-12-08: `paragraph` chunks with the bge query prefix (D31),
+`RAG_TOP_K` 5, Ollama 0.40.19, `temperature` 0, `num_ctx` 4096. Seven questions of the
+evaluation set and one outside the 21 books, read by hand. Times are Ollama's
+`total_duration`; the first call of a session also loads the model (5.7 s).
+
+| Question | Right chapter among the 5 passages | Answer | Assessment |
+| --- | --- | --- | --- |
+| q01 who rented Netherfield | yes (1, 3) | Bingley, young man of large fortune, cites [3] | correct, cited |
+| q02 Darcy at the assembly | no | Darcy praises her dancing, cites chapter VI | **wrong**: retrieval miss, and the words are Sir William's, attributed to Darcy |
+| q09 Catherine's furniture | yes (1, 2) | the black cabinet, cites [1] [2] | correct, but 7 sentences against the 5 asked, citations only at the end |
+| q22 underground creatures | yes (1, 2) | the Morlocks, cites [3] (chapter X) | correct, supported by a later chapter |
+| q30 prince and pauper swap clothes | yes (1, 3, 4, 5) | the prince proposes it, quotes the text, cites [1] | correct, cited |
+| q33 Mr. Craven and the tenants | yes (1, 4) | half declines, then quotes a passage of chapter 4 | **muddled**: neither the decline sentence nor an answer from chapter 1 |
+| q15 Carton's last thoughts | no | "The passages do not contain the answer." | correct decline |
+| Moby Dick (not in the corpus) | no | "The passages do not contain the answer." | correct decline |
+
+Prompts were 1,119-1,572 tokens, well inside the 4,096 window; answers took 0.5-2.9 s
+once the model was loaded. 5 of 8 answers are right and cited, 2 are right declines,
+and every citation pointed to a retrieved passage (no invalid numbers).

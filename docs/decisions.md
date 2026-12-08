@@ -802,3 +802,24 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     (6 never found by any configuration, q02 Darcy at the assembly included). The
     answer of 1.8.6 must say when the chunks do not contain the answer instead of
     inventing one.
+
+## D32. Calling the local LLM: plain HTTP to Ollama's `/api/chat` with `requests`
+
+- **Status:** accepted (step 1.8.6)
+- **Context:** the RAG sends the retrieved chunks and the question to `llama3.1:8b`
+  on Ollama (D3) and reads the answer. Ollama exposes a REST API on
+  `127.0.0.1:11434`.
+- **Decision:** one `POST /api/chat` per question with `requests` (already the HTTP
+  client of the project, D7), `"stream": false`, explicit options (`temperature`,
+  `num_ctx`) and an explicit timeout. Tests replace the server with `responses`.
+- **Alternatives considered:**
+  - *The official `ollama` Python library.* Less code and typed responses. Rejected: a
+    dependency tied to one provider, and it hides the protocol (model, messages,
+    options in, `message.content` out), which is the same shape as other providers'
+    chat APIs and worth being able to explain.
+  - *`httpx`.* Same plain-HTTP approach. Rejected because D7 already chose `requests`:
+    two clients doing the same job would need a reason, and there is none here.
+- **Consequences:**
+  - Errors, timeouts and the response format are handled in our code and tested
+    without a GPU or a running Ollama (also in CI).
+  - Moving to another provider changes the URL and the body, not the rest of the RAG.
