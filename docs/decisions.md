@@ -81,6 +81,18 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   embedding model is acceptable.
 - **Update (2026-11-27):** the laptop is no longer used. Development runs only on
   the desktop PC, whose RTX 4060 Ti has 16 GB of VRAM (checked with `nvidia-smi`).
+- **Update (2026-12-08), embedding model:** `BAAI/bge-small-en-v1.5` with
+  sentence-transformers (384 dimensions, input up to 512 tokens, English only, which D1
+  allows).
+  - *Alternative considered:* `sentence-transformers/all-MiniLM-L6-v2` (384
+    dimensions), the default of most tutorials and very fast. Rejected: it reads only
+    256 tokens and silently truncates the rest, which would force small chunks and bias
+    the chunking comparison of step 1.8.2; it was trained for sentence similarity more
+    than for retrieval, where bge ranks higher on the MTEB retrieval benchmark.
+  - *Consequences:* the chunk size has a hard ceiling of 512 tokens of this model's
+    tokenizer, to be measured on the real chunks in step 1.8.2; the `vector(384)` column
+    and its HNSW index stay small; the model runs on CPU too.
+  - The LLM is still to choose (step 1.7).
 
 ## D4. Repository name: `literary-data-platform`
 
