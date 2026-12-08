@@ -389,3 +389,27 @@ mapped in `docs/roadmap.md` (section "Vecchia numerazione").
   - The order of IDs follows `Issued` closely but not strictly: on the whole
     catalogue the date goes down in 2,416 of 79,768 consecutive pairs. For the four
     titles above the lower ID is also the earlier one.
+
+## D16. Git workflow: one branch and one pull request per phase, merged with a merge commit
+
+- **Status:** accepted (2026-12-08, when the roadmap was reordered into phases)
+- **Context:** until phase 1 every piece of work had its own branch and pull request
+  (PR #6-#12). The reviewer, fabdendev, prefers to check one phase at a time, and the
+  owner wants to be able to undo a single step without undoing the rest.
+- **Decision:** one branch per phase (`phase-N`), one commit per step or fix inside it,
+  and one pull request at the end of the phase, merged into `main` with a merge commit.
+- **Alternatives considered:**
+  - *Squash merge* (used so far): one clean commit per PR, but a whole phase would
+    become a single commit on `main`, and a single step could no longer be reverted.
+  - *Rebase merge*: linear history with every commit kept, but no single commit stands
+    for the phase, so undoing a phase means reverting all its commits, and the commits
+    on `main` get new hashes.
+- **Consequences:**
+  - A step is undone with `git revert <commit>`, a whole phase with
+    `git revert -m 1 <merge commit>`.
+  - The history on `main` is not linear: `git log --first-parent main` shows one entry
+    per phase.
+  - Phase pull requests are large, so their descriptions go step by step, and the
+    branch must be kept up to date with `main` (the `protect-main` ruleset requires it).
+  - The allowed merge methods in the GitHub ruleset still include squash and rebase:
+    restricting them to merge commits is a repository setting, to change by hand.

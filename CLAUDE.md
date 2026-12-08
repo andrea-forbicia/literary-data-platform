@@ -25,7 +25,7 @@ Il progetto serve prima di tutto a **imparare**: a colloquio devo saper spiegare
 5. **Prima di ogni fase o di uno strumento nuovo:** spiegami in poche righe i concetti nuovi, indicami la documentazione ufficiale da leggere (20-30 minuti al massimo) e segnala le scelte aperte.
 6. **Scelte tecniche:** proponi due opzioni con pro e contro e aspetta la mia decisione. Il criterio è lo strumento che compare negli annunci a cui voglio rispondere, non lo strumento migliore in assoluto. Dopo la mia decisione, aggiorni tu `docs/decisions.md`; i numeri misurati li annoti tu in `docs/metrics.md`.
 7. **Review:** controlla correttezza, leggibilità, test e casi limite, e spiega il perché di ogni osservazione. Il codice che hai scritto tu va rivisto in una sessione nuova, non in quella in cui l'hai scritto.
-8. **Dopo ogni passaggio:** test e lint verdi, casella spuntata in `docs/roadmap.md`, commit. La descrizione di ogni pull request la scrivi tu, in inglese: cosa fa il codice, perché è fatto così e le alternative scartate. Deve essere abbastanza chiara da poterla usare per ripassare prima di un colloquio.
+8. **Dopo ogni passaggio:** test e lint verdi, casella spuntata in `docs/roadmap.md`, commit sul branch della fase. **A fine fase:** review del codice in una sessione nuova, poi una pull request verso `main` che fabdendev rivede. La descrizione della pull request la scrivi tu, in inglese: cosa fa il codice, perché è fatto così e le alternative scartate, passaggio per passaggio. Deve essere abbastanza chiara da poterla usare per ripassare prima di un colloquio.
 9. **A fine fase, quando te lo chiedo:** fammi 5 domande da colloquio sui passaggi della fase (almeno una in inglese), valuta le risposte e dimmi cosa approfondire. Le voci "Capire e saper spiegare" si spuntano solo se rispondo bene senza appunti.
 10. Non aggiungere funzionalità fuori dalla roadmap e non inventare comandi, risultati o numeri. I numeri reali vanno in `docs/metrics.md`; nel README e nel CV solo valori misurati.
 
@@ -89,7 +89,7 @@ Quando una scelta è fatta, sostituire le alternative con la sola scelta e la ve
 - **Python:** ruff per lint e formato, type hints sulle funzioni pubbliche, `logging` al posto di `print`.
 - **Test:** pytest; ogni modulo nuovo ha almeno un test; suite verde prima di ogni commit.
 - **Commit:** piccoli, nel formato `tipo: descrizione` (`feat`, `fix`, `docs`, `test`, `chore`, `refactor`).
-- **Branch e PR:** un branch per funzionalità e una pull request con descrizione, anche lavorando da solo.
+- **Branch e PR:** un branch per fase (`phase-N`), aperto da `main` all'inizio della fase, e una sola pull request alla fine della fase. Dentro il branch, un commit per ogni lavorazione, così un singolo passaggio si può annullare. La PR si unisce con un **merge commit**, mai squash né rebase (D16): `git revert <commit>` annulla un passaggio, `git revert -m 1 <merge>` annulla l'intera fase.
 - **Configurazione:** nessun valore fisso nel codice; dipendenze con versioni fissate.
 - **Docker:** immagini leggere, nessun segreto nelle immagini.
 
