@@ -72,8 +72,8 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 | Lint and format | ruff (`ruff check` and `ruff format`, no black), version to pin | decided (phase 0) |
 | Warehouse | PostgreSQL 18, image `pgvector/pgvector:1.0.0-pg18` in Docker Compose | decided (phase 0, version in step 1.5: D22, D23) |
 | Vector database | pgvector 1.0.0 inside PostgreSQL | decided (phase 0) |
-| Embeddings | sentence-transformers, model to choose | to decide (phase 1, step 1.7) |
-| LLM | Ollama, model to choose | to decide (phase 1, step 1.7) |
+| Embeddings | sentence-transformers, `BAAI/bge-small-en-v1.5` (384 dimensions, 512 tokens) | decided (phase 1, step 1.7: D3) |
+| LLM | Ollama 0.40.19, `llama3.1:8b` | decided (phase 1, step 1.7: D3) |
 | Data lake | Object storage with an S3 API. MinIO community is no longer maintained: alternatives SeaweedFS or Garage. The code uses the S3 API, so the backend changes only through configuration | to decide (phase 2) |
 | Transformation | PySpark in Docker | decided |
 | Curated layer | dbt in PostgreSQL, or Spark and SQL only | to decide (phase 3) |

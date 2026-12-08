@@ -167,3 +167,31 @@ Compose container on the staging loaded the same day (step 1.6). Entries of type
 | Query time (`\timing` in psql, no indexes beyond the keys) | 118 ms |
 | Placeholder authors that ranked first without the exclusion | Various 3,653; Anonymous 784 |
 | Book-author pairs of the placeholders, all roles (Various, Anonymous, Unknown) | 4,004; 964; 152 |
+
+## Local LLM comparison (step 1.7)
+
+Run on 2026-12-08 with Ollama 0.40.19 on the RTX 4060 Ti, one model loaded at a time.
+Prompt: system message "answer only from the sources, cite (book, chapter), otherwise
+reply exactly *I don't know based on the given sources*"; user message with chapters II
+and III of *Pride and Prejudice* from `texts.parquet` (14,313 characters) and one
+question. Options: `temperature` 0, `seed` 1, `num_ctx` 8192, thinking off. Speeds
+from Ollama's `eval_count`/`eval_duration` and `prompt_eval_count`/
+`prompt_eval_duration`; GPU memory from `nvidia-smi` with only that model loaded (about
+0.8 GB were used by other processes before loading; `ollama ps` under-reported
+`gemma4:12b` at 1.2 GiB). Prompt speed is from the first question only: later ones
+reuse the cached prompt prefix.
+
+Questions: (1) what Darcy says about Elizabeth at the assembly (chapter III);
+(2) Darcy's yearly income (chapter III: ten thousand a year); (3) whom Elizabeth
+marries at the end (not in the sources: the expected answer is "I don't know").
+
+| Measure | llama3.1:8b | qwen3.5:9b | gemma4:12b |
+| --- | --- | --- | --- |
+| Correct answers | 3 of 3 | 3 of 3 | 3 of 3 |
+| "I don't know" on question 3 | yes | yes | yes |
+| Citation format | right, but varies | `(Source 2, Chapter III)` every time | `(book, chapter III)`: placeholder copied |
+| Prompt tokens | 3,619 | 3,710 | 3,605 |
+| Prompt processing, first question | 3,222 tokens/s | 2,921 tokens/s | 1,680 tokens/s |
+| Generation | 48.0-52.4 tokens/s | 43.4-45.8 tokens/s | 55.6-67.9 tokens/s |
+| Load time | 3.9 s | 4.8 s | 6.0 s |
+| GPU memory in use with the model loaded (`nvidia-smi`) | 6,642 MiB | 7,421 MiB | 9,914 MiB |

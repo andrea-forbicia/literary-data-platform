@@ -93,6 +93,24 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     tokenizer, to be measured on the real chunks in step 1.8.2; the `vector(384)` column
     and its HNSW index stay small; the model runs on CPU too.
   - The LLM is still to choose (step 1.7).
+- **Update (2026-12-08), LLM:** `llama3.1:8b` served by Ollama (0.40.19), Q4 weights,
+  context of 8,192 tokens to start with.
+  - *How it was chosen:* the three models already pulled were run on the same RAG
+    prompt (chapters II and III of *Pride and Prejudice*, about 3,600 tokens; answer
+    only from the sources, cite book and chapter, otherwise "I don't know"), with three
+    questions: one answerable, one number, and one trap whose answer the models know
+    from training but is not in the sources. Numbers in `docs/metrics.md`.
+  - *Alternatives considered:*
+    - `qwen3.5:9b`: same correctness and grounding, more recent, the most consistent
+      citation format. Rejected by a small margin: a little slower and heavier, and
+      less recognised in job ads than Llama.
+    - `gemma4:12b`: fastest generation, but it wrote the citation placeholder
+      literally (`(book, chapter III)`) and uses the most GPU memory (about 9.1 GB).
+  - *Consequences:* about 9 GB of VRAM stay free for a longer context or the embedding
+    model on the GPU. Citation format is made consistent by the prompt of step 1.8.6.
+    The model name will be configuration, so changing it is one line in `.env`. Three
+    questions do not rank models in general: the RAG evaluation will measure answers on
+    a real question set.
 
 ## D4. Repository name: `literary-data-platform`
 
