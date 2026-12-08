@@ -700,3 +700,11 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   fixed windows: rejected so that the comparison with the paragraph strategy is fair.
   Cost: about 12% more chunks, and neighbouring chunks may be retrieved together with
   repeated text, to handle in retrieval (step 1.8.5).
+- **Update (2026-12-08), paragraphs longer than 256 tokens (paragraph strategy):** split
+  them into sentences and merge the sentences up to 256 tokens; only a single sentence
+  longer than 256 tokens is cut with the fixed window. Sentence ends are found with a
+  regex (`.`, `!` or `?`, optional closing quote, space, capital letter) that does not
+  split after common abbreviations ("Mr.", "Mrs.", "Dr.", "St.", ...). The alternative,
+  cutting long paragraphs with the fixed window, reuses code but cuts the densest
+  paragraphs mid-sentence and makes the two strategies partly identical: rejected.
+  A wrong sentence split loses no text, it only moves a cut.
