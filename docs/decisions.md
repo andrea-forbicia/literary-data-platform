@@ -464,3 +464,25 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - pandas can hide logic inside chained calls. To keep it explainable, every cleaning
     rule is a small named function (for example parsing one author string) with its own
     unit tests on the edge cases.
+
+## D19. Gutenberg staging format: Parquet
+
+- **Status:** accepted (step 1.4)
+- **Context:** the cleaned catalogue (step 1.4.1) must be stored for the next steps:
+  loading into PostgreSQL and, later, reading from PySpark. Some cleaned columns are
+  lists (authors, subjects, bookshelves) and some have real types (ebook ID as an
+  integer, `Issued` as a date).
+- **Decision:** write the staging output as Parquet, through pyarrow (the engine pandas
+  uses for `to_parquet`).
+- **Alternatives considered:**
+  - *CSV.* Human-readable and with no extra dependency. Rejected: types are lost (every
+    value comes back as a string and must be parsed again on every read), list columns
+    must be encoded back into a delimited string (the same problem staging removes),
+    and quotes and separators inside titles are a classic source of bugs.
+- **Consequences:**
+  - The schema (types and list columns) travels with the file; Spark reads it as is.
+  - Parquet is binary: to inspect it you need pandas or DuckDB, not a text editor.
+  - New dependency: pyarrow, pinned in `uv.lock`.
+  - Output path follows the raw snapshot it comes from (D12):
+    `$DATA_DIR/staging/gutenberg/<date>/`. Each run overwrites its own output, so
+    running it twice on the same raw gives the same result.
