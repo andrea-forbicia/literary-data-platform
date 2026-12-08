@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test gutenberg-catalog gutenberg-texts
+.PHONY: setup lint format test gutenberg-catalog gutenberg-texts gutenberg-staging
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -32,3 +32,7 @@ gutenberg-catalog:
 ## Download the texts of the RAG books into $DATA_DIR/raw/gutenberg/<today>/texts/.
 gutenberg-texts:
 	uv run python -m literary_data_platform.ingestion.gutenberg_texts
+
+## Stage the latest raw Gutenberg catalogue into $DATA_DIR/staging/gutenberg/<date>/ (Parquet).
+gutenberg-staging:
+	uv run python -m literary_data_platform.transform.gutenberg_catalog

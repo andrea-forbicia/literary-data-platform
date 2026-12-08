@@ -104,6 +104,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - Single test: `uv run pytest tests/test_file.py::test_name`
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
+- `make gutenberg-staging`: cleans the latest raw catalogue into Parquet tables in `$DATA_DIR/staging/gutenberg/<date>/` (books, authors and bridge tables)
 
 The Python commands load `.env` with python-dotenv (variables already set in the shell win), both with `make` and with `python -m`: copy `.env.example` to `.env` before the commands that download data.
 
