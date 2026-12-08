@@ -646,3 +646,29 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     `information_schema` before copying.
   - Dropping a table takes an exclusive lock until commit: readers wait during the
     load (seconds here), then see the new data.
+
+## D26. Chapters of the RAG books: a generic rule plus a pattern per book
+
+- **Status:** accepted (step 1.8.1)
+- **Context:** the RAG indexes the texts of the 21 books (D2) with author, title and
+  chapter as metadata, so that answers can cite "book, chapter". Chapter headings are
+  not uniform: `CHAPTER I.`, `Chapter 1  Title`, chapters inside BOOK or PART
+  divisions whose numbering restarts, tables of contents that repeat the headings
+  (with page numbers), a heading inside an illustration (`Chapter I.]`), and two books
+  (35, 8602) without the word "Chapter".
+- **Decision:** a generic heading rule covers the common cases; for the books that do
+  not follow it, `rag_books.csv` gives the heading pattern (and the pattern of the
+  BOOK/PART divisions, when chapters restart inside them). Every book also has its
+  expected number of chapters, counted by hand on the text, and a test checks that the
+  split finds exactly that number.
+- **Alternatives considered:**
+  - *Generic rule only, with a heuristic against tables of contents* (a heading counts
+    only if enough text follows it). No work per book and it scales to any number of
+    books. Rejected: at least two books would get no chapters, and errors would only
+    show when someone reads the answers.
+- **Consequences:**
+  - Every book is split correctly, and the exceptions are explicit in one file.
+  - The expected count is a quality check: a duplicated table of contents or a lost
+    chapter fails the tests instead of passing silently.
+  - Adding a book means checking its chapters by hand. Fine for 21 books; for
+    thousands the heuristic would be needed, measured on a sample.
