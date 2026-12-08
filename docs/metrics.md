@@ -287,3 +287,34 @@ the run in a separate Python session.
 | Same 500 chunks again on the GPU: largest difference of a value | 1.5e-7 |
 | 500 chunks on the GPU / on the CPU | 1.18 s (424/s) / 12.85 s (39/s) |
 | CPU against GPU: largest difference of a value | 7.5e-7 |
+
+## RAG chunks in pgvector (step 1.8.4)
+
+`uv run python -m literary_data_platform.ai.load_rag --recall 200` on 2026-12-08,
+PostgreSQL 18.7 with pgvector 1.0.0 in Docker Compose (D29). Load and index times from
+the command's log; sizes with `pg_table_size`, `pg_relation_size` and
+`pg_total_relation_size`; wall-clock time and memory of the whole command (load and
+recall measurement) with `/usr/bin/time -v`.
+
+Recall method: for each strategy, 200 chunk vectors chosen by an MD5 hash of their key
+are used as queries; recall@10 = share of the exact 10 nearest chunks (index scans
+off) that the HNSW query also returns, averaged. The query chunk itself is among its
+own nearest neighbours, which makes this an easy case: recall on real questions may be
+lower. Times are medians per query, measured from Python (network round trip
+included), every query unprepared.
+
+| Measure | Value |
+| --- | --- |
+| Rows in `rag.chunks` | 25,980 |
+| Load time (DDL, COPY, indexes, ANALYZE) | 4.1 s |
+| Time to build the two HNSW indexes (`m` 16, `ef_construction` 64) | 2.3 s |
+| Table size (TOAST included) / HNSW index `fixed` / HNSW index `paragraph` | 71 MB / 25 MB / 26 MB |
+| Total size of `rag.chunks` with all indexes | 123 MB |
+| Wall-clock time of the command / peak memory | 26.3 s / 851 MB |
+
+| Strategy | `ef_search` | Recall@10 | HNSW query (median) | Exact query (median) |
+| --- | --- | --- | --- | --- |
+| `fixed` | 40 (default) | 99.15% | 0.75 ms | 20.1 ms |
+| `fixed` | 100 | 99.70% | 1.13 ms | 20.0 ms |
+| `paragraph` | 40 (default) | 99.10% | 0.72 ms | 20.7 ms |
+| `paragraph` | 100 | 99.60% | 1.08 ms | 20.5 ms |

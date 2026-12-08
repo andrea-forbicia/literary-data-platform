@@ -59,7 +59,7 @@ This phase has no Spark, Airflow, object storage or Open Library: the scripts ar
   - [x] 1.8.1 Decide what to index: texts of the Gutenberg books, with author, title and chapter as metadata.
   - [x] 1.8.2 Chunking: split the texts into chunks, trying at least two strategies (for example fixed length and by paragraph or chapter).
   - [x] 1.8.3 Generate the embeddings with sentence-transformers.
-  - [ ] 1.8.4 Store them in PostgreSQL with pgvector, together with the metadata.
+  - [x] 1.8.4 Store them in PostgreSQL with pgvector, together with the metadata.
   - [ ] 1.8.5 Retrieve the chunks most similar to the question, with metadata filters (author, language, book).
   - [ ] 1.8.6 Prompt for the local LLM that uses only the retrieved chunks and cites book and chapter.
 - [ ] 1.9 Tests with pytest on download, cleaning and loading.
