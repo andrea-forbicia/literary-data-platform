@@ -184,17 +184,19 @@ class FakeModel:
 def test_answer_question_uses_paragraph_chunks_with_the_prefix(monkeypatch):
     calls = {}
 
-    def fake_retrieve(connection, vector, strategy, k, filters):
-        calls.update(strategy=strategy, k=k)
+    def fake_retrieve(connection, vector, strategy, k, ef_search, filters):
+        calls.update(strategy=strategy, k=k, ef_search=ef_search)
         return [hit(1), hit(2, chapter=5)]
 
     monkeypatch.setattr(rag, "retrieve", fake_retrieve)
     responses.post(CHAT_URL, json=ollama_body("Darcy finds her tolerable [1]. Wrong [9]."))
     model = FakeModel()
     with requests.Session() as session:
-        answer = answer_question(None, model, session, SETTINGS, "What does Darcy say?", k=2)
+        answer = answer_question(
+            None, model, session, SETTINGS, "What does Darcy say?", k=2, ef_search=80
+        )
     assert model.texts == [QUERY_PREFIX + "What does Darcy say?"]
-    assert calls == {"strategy": "paragraph", "k": 2}
+    assert calls == {"strategy": "paragraph", "k": 2, "ef_search": 80}
     assert answer.cited == [1] and answer.invalid_citations == [9]
     assert answer.sources[0].chapter_label == "CHAPTER 3."
 
@@ -203,7 +205,7 @@ def test_answer_question_uses_paragraph_chunks_with_the_prefix(monkeypatch):
 def test_no_passage_means_no_call_to_the_model(monkeypatch):
     monkeypatch.setattr(rag, "retrieve", lambda *args: [])
     with requests.Session() as session:
-        answer = answer_question(None, FakeModel(), session, SETTINGS, "Q?", k=5)
+        answer = answer_question(None, FakeModel(), session, SETTINGS, "Q?", k=5, ef_search=40)
     assert answer.declined and answer.reply is None
     assert len(responses.calls) == 0
 

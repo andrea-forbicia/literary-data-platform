@@ -106,11 +106,14 @@ def retrieve(
     connection: psycopg.Connection[Any],
     query_vector: Sequence[float],
     strategy: str,
-    k: int = 5,
+    k: int,
+    ef_search: int,
     filters: Filters | None = None,
-    ef_search: int = 40,
 ) -> list[Hit]:
     """The ``k`` chunks of ``strategy`` closest to ``query_vector``, closest first.
+
+    ``ef_search`` is the number of candidates HNSW keeps while searching (1-1000,
+    ``HNSW_EF_SEARCH``): higher finds more of the true neighbours and is slower (D29).
 
     Raises:
         ValueError: unknown strategy or k below 1.

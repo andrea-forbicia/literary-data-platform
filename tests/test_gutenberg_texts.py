@@ -16,6 +16,7 @@ from literary_data_platform.ingestion.gutenberg_texts import (
     main,
     mirror_folder,
     parse_books,
+    parse_delay,
     read_books,
     text_url,
     texts_dir,
@@ -54,6 +55,7 @@ def env(tmp_path) -> dict[str, str]:
     return {
         "DATA_DIR": str(tmp_path),
         "GUTENBERG_MIRROR_URL": MIRROR,
+        "GUTENBERG_DELAY_SECONDS": "2",
         "HTTP_USER_AGENT": "literary-data-platform/test",
     }
 
@@ -242,3 +244,9 @@ def test_main_fails_cleanly_when_a_setting_is_missing(mocked, tmp_path, caplog):
     assert exit_code == 1
     assert "HTTP_USER_AGENT" in caplog.text
     assert len(mocked.calls) == 0
+
+
+@pytest.mark.parametrize("value", ["-1", "nan", "inf", "two"])
+def test_a_delay_that_is_not_a_number_of_seconds_is_refused(value):
+    with pytest.raises(ValueError):
+        parse_delay(value)

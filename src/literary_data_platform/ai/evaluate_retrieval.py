@@ -48,7 +48,7 @@ from literary_data_platform.transform.load_gutenberg import LoadError
 logger = logging.getLogger(__name__)
 
 QUESTIONS_FILE = "retrieval_questions.csv"
-K = 10
+K = 10  # part of the metrics (hit@10, MRR@10), not a setting
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,9 @@ def summarize(results: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def evaluate(connection: psycopg.Connection, model, questions: Sequence[Question]) -> pd.DataFrame:
+def evaluate(
+    connection: psycopg.Connection, model, questions: Sequence[Question], ef_search: int
+) -> pd.DataFrame:
     """One row per question and configuration, with the rank of the first right chunk."""
     rows = []
     for use_prefix in (True, False):
@@ -129,7 +131,7 @@ def evaluate(connection: psycopg.Connection, model, questions: Sequence[Question
                 for question, vector in zip(questions, vectors, strict=True):
                     book_only = Filters(ebook_ids=[question.ebook_id])
                     filters = book_only if filter_name == "book" else None
-                    hits = retrieve(connection, vector, strategy, K, filters)
+                    hits = retrieve(connection, vector, strategy, K, ef_search, filters)
                     rows.append(
                         {
                             "strategy": strategy,
@@ -152,7 +154,8 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         data_dir = require_path("DATA_DIR", environ)
         conninfo = postgres_conninfo(environ)
         model_name = require_env("EMBEDDING_MODEL", environ)
-    except SettingError as exc:
+        ef_search = int(require_env("HNSW_EF_SEARCH", environ))
+    except (SettingError, ValueError) as exc:
         logger.error("%s", exc)
         return 1
 
@@ -167,7 +170,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
 
             device = "cuda" if torch.cuda.is_available() else "cpu"
             model = SentenceTransformer(model_name, device=device)
-            results = evaluate(connection, model, questions)
+            results = evaluate(connection, model, questions, ef_search)
     except (LoadError, psycopg.Error) as exc:
         logger.error("Evaluation failed: %s", exc)
         return 1
@@ -175,8 +178,8 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     path = rag_dir(data_dir, info.snapshot) / "retrieval_eval.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     results.to_csv(path, index=False)
-    summary = summarize(results)
-    logger.info("%d questions, k = %d\n%s", len(questions), K, summary.to_string(index=False))
+    summary = summarize(results).to_string(index=False)
+    logger.info("%d questions, k = %d, ef_search = %d\n%s", len(questions), K, ef_search, summary)
     logger.info("Results per question in %s", path)
     return 0
 

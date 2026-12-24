@@ -181,7 +181,7 @@ def load_three_books(conninfo: str, tmp_path) -> np.ndarray:
 def test_retrieve_finds_the_chunk_itself_first_with_title_and_author(test_db, tmp_path):
     vectors = load_three_books(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
-        hits = retrieve(connection, vectors[N_PER_BOOK + 5], "paragraph", k=5)
+        hits = retrieve(connection, vectors[N_PER_BOOK + 5], "paragraph", k=5, ef_search=40)
     assert len(hits) == 5
     assert [h.rank for h in hits] == [1, 2, 3, 4, 5]
     assert (hits[0].ebook_id, hits[0].chunk_index) == (2, 5)
@@ -204,7 +204,8 @@ def test_filters_keep_k_rows_from_the_matching_books_only(test_db, tmp_path, fil
     vectors = load_three_books(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
         # A query close to book 2: without iterative scan the filter could leave 0 rows.
-        hits = retrieve(connection, vectors[N_PER_BOOK], "paragraph", k=10, filters=filters)
+        query = vectors[N_PER_BOOK]
+        hits = retrieve(connection, query, "paragraph", k=10, ef_search=40, filters=filters)
     assert len(hits) == 10
     assert {h.ebook_id for h in hits} == books
 
@@ -215,7 +216,8 @@ def test_wildcards_in_the_author_filter_match_only_themselves(test_db, tmp_path,
     vectors = load_three_books(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
         filters = Filters(author=author)
-        assert retrieve(connection, vectors[0], "paragraph", k=5, filters=filters) == []
+        hits = retrieve(connection, vectors[0], "paragraph", k=5, ef_search=40, filters=filters)
+    assert hits == []
 
 
 @pytest.mark.integration
@@ -224,7 +226,7 @@ def test_the_author_cited_is_the_first_with_role_author(test_db, tmp_path):
     # filter does, not the first contributor.
     vectors = load_three_books(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
-        hits = retrieve(connection, vectors[2 * N_PER_BOOK], "paragraph", k=1)
+        hits = retrieve(connection, vectors[2 * N_PER_BOOK], "paragraph", k=1, ef_search=40)
     assert (hits[0].ebook_id, hits[0].author) == (3, "Hugo, Victor")
 
 
@@ -232,14 +234,14 @@ def test_the_author_cited_is_the_first_with_role_author(test_db, tmp_path):
 def test_a_strategy_without_chunks_returns_nothing(test_db, tmp_path):
     vectors = load_three_books(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
-        assert retrieve(connection, vectors[0], "fixed", k=5) == []
+        assert retrieve(connection, vectors[0], "fixed", k=5, ef_search=40) == []
 
 
 def test_retrieve_rejects_an_unknown_strategy_or_k_below_one():
     with pytest.raises(ValueError, match="unknown strategy"):
-        retrieve(None, [0.0], "sentence")
+        retrieve(None, [0.0], "sentence", k=5, ef_search=40)
     with pytest.raises(ValueError, match="k must be"):
-        retrieve(None, [0.0], "fixed", k=0)
+        retrieve(None, [0.0], "fixed", k=0, ef_search=40)
 
 
 @pytest.mark.integration

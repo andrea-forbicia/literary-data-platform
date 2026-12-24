@@ -212,11 +212,12 @@ def answer_question(
     settings: LLMSettings,
     question: str,
     k: int,
+    ef_search: int,
     filters: Filters | None = None,
 ) -> Answer:
     """Retrieve, ask the LLM, and map its citations to book and chapter."""
     (vector,) = encode_questions(embedding_model, [question], use_prefix=True)
-    hits = retrieve(connection, vector, STRATEGY, k, filters)
+    hits = retrieve(connection, vector, STRATEGY, k, ef_search, filters)
     if not hits:  # filters that match no book: nothing to ask the model about
         return Answer(question, NO_ANSWER, [], [], [], None)
     reply = chat(session, settings, build_messages(question, hits))
@@ -251,6 +252,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         settings = llm_settings(environ)
         model_name = require_env("EMBEDDING_MODEL", environ)
         k = int(require_env("RAG_TOP_K", environ))
+        ef_search = int(require_env("HNSW_EF_SEARCH", environ))
     except (SettingError, ValueError) as exc:
         logger.error("%s", exc)
         return 1
@@ -265,7 +267,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             embedding_model = SentenceTransformer(model_name, device="cpu")  # one query
             started = time.perf_counter()
             answer = answer_question(
-                connection, embedding_model, session, settings, args.question, k, filters
+                connection, embedding_model, session, settings, args.question, k, ef_search, filters
             )
     except (LLMError, LoadError, psycopg.Error) as exc:
         logger.error("%s", exc)

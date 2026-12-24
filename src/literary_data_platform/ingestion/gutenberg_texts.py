@@ -16,8 +16,10 @@ The raw layer does not decode the bytes: the encoding hinted by the suffix is ha
 in staging. As for the catalogue, the mirror serves only the current texts, so a date
 other than today (UTC) is accepted only for books already stored under it.
 
-Requests are spaced by a pause, as the Project Gutenberg robot policy does in its
-example (``wget -w 2``). Run it with ``make gutenberg-texts`` or::
+Requests are spaced by ``GUTENBERG_DELAY_SECONDS``; 2 seconds is the value of the
+Project Gutenberg robot policy in its example (``wget -w 2``).
+
+Run it with ``make gutenberg-texts`` or::
 
     python -m literary_data_platform.ingestion.gutenberg_texts [--date YYYY-MM-DD]
 """
@@ -28,6 +30,7 @@ import argparse
 import csv
 import io
 import logging
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -55,9 +58,6 @@ BOOKS_FILE_NAME = "rag_books.csv"
 # "" ASCII. The "-8" files turned out to be Windows-1252, not Latin-1 (step 1.3):
 # staging decodes them (transform/gutenberg_texts.py); here the bytes are not read.
 TEXT_NAME_SUFFIXES = ("-0", "-8", "")
-
-# Seconds between two requests to the mirror, as in the robot policy example.
-POLITE_DELAY_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
@@ -124,6 +124,18 @@ def text_url(mirror_url: str, ebook_id: int, file_name: str) -> str:
 def texts_dir(data_dir: Path, snapshot: date) -> Path:
     """Folder of the texts in the raw layer for a snapshot date."""
     return data_dir / "raw" / "gutenberg" / snapshot.isoformat() / "texts"
+
+
+def parse_delay(value: str) -> float:
+    """Seconds between two requests, from the ``GUTENBERG_DELAY_SECONDS`` setting.
+
+    Raises:
+        ValueError: not a finite number of seconds, zero or more.
+    """
+    delay = float(value)
+    if not 0 <= delay < math.inf:
+        raise ValueError(f"GUTENBERG_DELAY_SECONDS must be zero or more, got {value}")
+    return delay
 
 
 class Pacer:
@@ -275,7 +287,8 @@ def main(
         data_dir = require_path("DATA_DIR", environ)
         mirror_url = require_env("GUTENBERG_MIRROR_URL", environ)
         user_agent = require_env("HTTP_USER_AGENT", environ)
-    except SettingError as exc:
+        delay = parse_delay(require_env("GUTENBERG_DELAY_SECONDS", environ))
+    except (SettingError, ValueError) as exc:
         logger.error("%s", exc)
         return 1
 
@@ -290,7 +303,7 @@ def main(
                 snapshot,
                 today,
                 books,
-                Pacer(POLITE_DELAY_SECONDS, sleep),
+                Pacer(delay, sleep),
             )
         except SourceUnavailableError as exc:
             logger.error("Mirror unavailable, run stopped: %s", exc)

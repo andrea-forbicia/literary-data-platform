@@ -91,7 +91,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - **Tests:** pytest; every new module has at least one test; green suite before every commit.
 - **Commits:** small, in the format `type: description` (`feat`, `fix`, `docs`, `test`, `chore`, `refactor`).
 - **Branches and PRs:** one branch per phase (`phase-N`), opened from `main` at the start of the phase, and a single pull request at the end of the phase. Inside the branch, one commit per piece of work, so a single step can be undone. The PR is merged with a **merge commit**, never squash or rebase (D16): `git revert <commit>` undoes a step, `git revert -m 1 <merge>` undoes the whole phase.
-- **Configuration:** no hard-coded values in the code; dependencies with pinned versions.
+- **Configuration:** no hard-coded values in the code: what depends on the machine, the source or a tuning choice comes from `.env`. Constants that define a metric or a rule (`K` of hit@10, the chapter heading rule) and the defaults of the generic downloader (retries, timeouts) stay in code, named and commented. Dependencies with pinned versions.
 - **Docker:** light images, no secrets in images.
 
 ## Commands
