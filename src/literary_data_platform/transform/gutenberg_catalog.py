@@ -223,13 +223,19 @@ def build_tables(raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
     Raises:
         ValueError: an ebook ID is not an integer or appears twice, or an ``Issued``
-            date is not ``YYYY-MM-DD``. Staging stops instead of guessing.
+            date is missing or not ``YYYY-MM-DD``. Staging stops instead of guessing.
     """
     catalog = raw.rename(columns={"Text#": "ebook_id"})
     catalog["ebook_id"] = pd.to_numeric(catalog["ebook_id"], errors="raise").astype("int64")
     duplicates = catalog.loc[catalog["ebook_id"].duplicated(), "ebook_id"].tolist()
     if duplicates:
         raise ValueError(f"duplicate ebook IDs in the catalogue: {duplicates[:10]}")
+
+    # pandas turns an empty date into a missing value without an error; the load would
+    # then fail on the NOT NULL column, far from the cause.
+    undated = catalog.loc[catalog["Issued"].str.strip() == "", "ebook_id"].tolist()
+    if undated:
+        raise ValueError(f"ebooks without an Issued date in the catalogue: {undated[:10]}")
 
     titles = [split_title(value) for value in catalog["Title"]]
     books = pd.DataFrame(
@@ -352,7 +358,11 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         logger.error("No raw catalogue for %s: %s is missing", snapshot, source)
         return 1
 
-    tables = build_tables(read_catalog(source))
+    try:
+        tables = build_tables(read_catalog(source))
+    except ValueError as exc:
+        logger.error("Catalogue %s rejected, nothing written: %s", source, exc)
+        return 1
     paths = write_tables(tables, staging_dir(data_dir, snapshot))
     for path, (name, table) in zip(paths, tables.items(), strict=True):
         logger.info("%s: %d rows -> %s", name, len(table), path)

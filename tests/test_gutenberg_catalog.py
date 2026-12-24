@@ -280,3 +280,18 @@ def test_main_fails_for_a_date_without_a_catalogue(tmp_path, caplog):
     write_raw_catalog(tmp_path)
     assert main(["--date", "2026-01-01"], environ={"DATA_DIR": str(tmp_path)}) == 1
     assert "No raw catalogue for 2026-01-01" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ("1,Text,1971-12-01,A,en,,,,\n1,Text,1971-12-01,B,en,,,,\n", "duplicate ebook IDs"),
+        ("1,Text,01/12/1971,A,en,,,,\n", "01/12/1971"),
+        ("1,Text,,A,en,,,,\n", "without an Issued date"),
+    ],
+)
+def test_main_reports_a_rejected_catalogue_and_writes_nothing(tmp_path, caplog, rows, message):
+    write_raw_catalog(tmp_path, text=HEADER + rows)
+    assert main([], environ={"DATA_DIR": str(tmp_path)}) == 1
+    assert message in caplog.text
+    assert not staging_dir(tmp_path, SNAPSHOT).exists()
