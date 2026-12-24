@@ -31,7 +31,42 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  seaweedfs:
+    # Object storage of the data lake, with an S3 API (decision D35). `mini` runs every
+    # SeaweedFS component (master, volume server, filer, S3 gateway) in one process.
+    image: chrislusf/seaweedfs:4.59
+    command:
+      - mini
+      # SeaweedFS packs the objects into large files called volumes. 100 volumes of
+      # about 1 GB keep the data lake near its budget of 100 GB; without -volume.max
+      # it could fill the disk.
+      - -master.volumeSizeLimitMB=1024
+      - -volume.max=${S3_MAX_VOLUMES:-100}
+    environment:
+      # With these keys every S3 request must be signed; without them SeaweedFS lets
+      # everybody in. They are S3_* in .env, not AWS_*, so that real AWS credentials
+      # exported in the shell never end up here.
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
+      # Bucket created at startup if it does not exist yet.
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+    ports:
+      # Only the S3 API, and only from this machine. The other components (master,
+      # filer, admin UI) have no password and stay inside the Compose network.
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      # Healthy when the S3 gateway answers; `make up` waits for it.
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
-  # Named volume: the data survives `docker compose down` and is removed only by
+  # Named volumes: the data survives `docker compose down` and is removed only by
   # `docker compose down -v` or `docker volume rm` (both need explicit confirmation).
   postgres-data:
+  seaweedfs-data:

@@ -927,3 +927,36 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - `make gutenberg-load` still drops the foreign key of `rag.chunks` (CASCADE) and now
     warns about it. Rebuilding the key there was rejected: a staging load would fail
     because of a table built downstream from it.
+
+## D35. Object storage of the data lake: SeaweedFS
+
+- **Status:** accepted (step 2.2, 2026-12-24)
+- **Context:** the data lake moves from a local folder to an object storage with an S3
+  API, the interface that job ads ask for. MinIO, the usual local choice, is out: its
+  repository is archived. The storage must hold single files of 12.7 GB (the Open
+  Library editions dump) and let the downloader avoid two runs writing the same object,
+  which today relies on local lock files (D10).
+- **Decision:** SeaweedFS 4.59, image `chrislusf/seaweedfs:4.59`, in Docker Compose with
+  `weed mini` (all the components in one process, meant for a single node). One bucket,
+  created at startup. Only the S3 port is published, on 127.0.0.1. The code uses only
+  the S3 API, never the SeaweedFS clients.
+- **Alternatives considered:**
+  - *Garage 2.6.0.* Lighter (image of about 27 MB compressed against 300 MB) and simple
+    to run on one node. Rejected for two limits listed in its own documentation: no
+    conditional writes (`If-None-Match`), which its design without a consensus
+    algorithm makes impossible, and uploads that slow down with the square of the number
+    of blocks and can stall on very big objects (larger blocks mitigate it). Its licence
+    is AGPL v3, against Apache 2.0.
+  - *Keeping the local folder.* Enough for one PC, but it does not show the
+    architecture of a real data lake.
+- **Consequences:**
+  - `If-None-Match: *` can replace the lock files: the object is written only if it does
+    not exist, and the check and the write are atomic. To design in step 2.3.
+  - More moving parts to understand: master (where the volumes are), volume server (the
+    bytes), filer (names and folders), S3 gateway (the API).
+  - Objects are packed into volumes of about 1 GB; `S3_MAX_VOLUMES` (100) keeps the data
+    lake near its 100 GB budget.
+  - One copy of the data on one disk: no redundancy. Acceptable, because the raw data
+    can be downloaded again.
+  - Spark over `s3a` is declared to work by the SeaweedFS README; to be checked here in
+    step 2.7.

@@ -25,11 +25,11 @@ format:
 test:
 	uv run pytest
 
-## Start the local services (PostgreSQL) and wait until they are healthy.
+## Start the local services (PostgreSQL, SeaweedFS) and wait until they are healthy.
 up:
 	docker compose up -d --wait
 
-## Stop and remove the containers; the data volume is kept.
+## Stop and remove the containers; the data volumes are kept.
 down:
 	docker compose down
 

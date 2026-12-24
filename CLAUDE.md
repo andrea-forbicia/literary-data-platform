@@ -74,7 +74,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 | Vector database | pgvector 1.0.0 inside PostgreSQL | decided (phase 0) |
 | Embeddings | sentence-transformers, `BAAI/bge-small-en-v1.5` (384 dimensions, 512 tokens) | decided (phase 1, step 1.7: D3) |
 | LLM | Ollama 0.40.19, `llama3.1:8b` | decided (phase 1, step 1.7: D3) |
-| Data lake | Object storage with an S3 API. MinIO community is no longer maintained: alternatives SeaweedFS or Garage. The code uses the S3 API, so the backend changes only through configuration | to decide (phase 2) |
+| Data lake | SeaweedFS 4.59 (`weed mini`) in Docker Compose. The code uses only the S3 API, so the backend changes only through configuration | decided (phase 2, step 2.2: D35) |
 | Transformation | PySpark in Docker | decided |
 | Curated layer | dbt in PostgreSQL, or Spark and SQL only | to decide (phase 3) |
 | Data quality | pytest and dbt tests, or Great Expectations | to decide (phase 3) |
@@ -102,8 +102,8 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make lint`: `ruff check .` and `ruff format --check .`, without changing files (what the CI runs)
 - `make format`: fixes with `ruff check --fix .` and reformats with `ruff format .`
 - `make test`: runs the whole pytest suite
-- `make up`: starts PostgreSQL with pgvector (`compose.yaml`) and waits until it is healthy; needs the `POSTGRES_*` variables in `.env`
-- `make down`: stops and removes the containers; the data volume `literary-data-platform_postgres-data` is kept
+- `make up`: starts PostgreSQL with pgvector and the SeaweedFS object storage (`compose.yaml`) and waits until they are healthy; needs the `POSTGRES_*` and `S3_*` variables in `.env`
+- `make down`: stops and removes the containers; the data volumes `literary-data-platform_postgres-data` and `literary-data-platform_seaweedfs-data` are kept
 - Single test: `uv run pytest tests/test_file.py::test_name`
 - Tests marked `integration` use the PostgreSQL of `make up` (a temporary database each) and are skipped when it is not reachable, unless `REQUIRE_POSTGRES=1` (set in CI, where a PostgreSQL service container runs them: D33); tests marked `data` read the local data lake and are skipped when the files are not there
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`

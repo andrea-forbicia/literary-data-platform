@@ -64,7 +64,7 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
 
 **Build**
 - [x] 2.1 Document Open Library: dump schema, licence, update frequency, terms of use. Check the open points of `docs/dataset.md`: TSV format of the dumps, time of day in ratings and reading log, size of the editions dump.
-- [ ] 2.2 Start the object storage with an S3 API (SeaweedFS or Garage, to decide) with Docker Compose and create the data lake bucket.
+- [x] 2.2 Start the object storage with an S3 API (SeaweedFS: D35) with Docker Compose and create the data lake bucket.
 - [ ] 2.3 Download the Open Library dumps (authors and works first, then editions, ratings, reading log):
   - [ ] 2.3.1 Streaming download of the large files, without loading them all in memory.
   - [ ] 2.3.2 Retry, logging and file integrity check.
