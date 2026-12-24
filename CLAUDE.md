@@ -45,7 +45,7 @@ The project is first of all for **learning**: in an interview I must be able to 
 - Running `terraform apply` or `destroy`, any `gcloud` command, or creating cloud resources.
 - Using paid APIs.
 - `git push --force`, rewriting history, deleting branches.
-- Downloading more than 5 GB of data at once. The Open Library editions dump alone should exceed this threshold (to be checked in step 2.1).
+- Downloading more than 5 GB of data at once. The Open Library editions dump alone exceeds this threshold (12.7 GB, step 2.1).
 
 ## Development machine
 

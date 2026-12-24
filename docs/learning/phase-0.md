@@ -127,7 +127,7 @@ Why both: pre-commit gives immediate feedback, but it can be skipped (`git commi
 | What | bibliographic catalogue: authors, works, editions, ratings, reading log | public domain ebooks: catalogue and full texts |
 | Strength | rich metadata and a huge number of titles | full text of the books |
 | Format | monthly gzip dumps, TSV with a JSON record in the last column | CSV catalogue, RDF metadata, `.txt` files from mirrors |
-| Licence | CC0 (public domain) | public domain texts, with the Gutenberg terms of use |
+| Licence | no explicit licence: the Internet Archive asserts no new rights over the data | public domain texts, with the Gutenberg terms of use |
 
 ### Why these two
 

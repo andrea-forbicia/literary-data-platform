@@ -409,3 +409,17 @@ one repeated English sentence. Counts are Ollama's `prompt_eval_count`.
   prompt and `num_ctx` 1,024, the model answered "times".
 - `POST /api/tokenize` answers 404: Ollama 0.40.19 cannot count tokens without running
   the prompt.
+
+## Open Library dumps (step 2.1)
+
+Snapshot 2026-11-30, sizes read on 2026-12-24 from the `Content-Length` header, without
+downloading the files. Record counts will be measured after the download.
+
+| Dump | Compressed size |
+| --- | --- |
+| authors | 793,263,272 bytes |
+| works | 4,123,004,703 bytes |
+| editions | 12,739,698,596 bytes |
+| ratings | 9,543,143 bytes |
+| reading log | 128,147,516 bytes |
+| Total | 17,793,657,230 bytes |

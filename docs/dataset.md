@@ -4,15 +4,26 @@ Data sources of the project. Read this when working on ingestion, transformation
 
 | Source | Content | Format | Updates | Licence |
 | --- | --- | --- | --- | --- |
-| Open Library (Internet Archive) | Authors (~15 M), works (~41 M), editions (~56 M), ratings (~1 M), reading log (~12 M) | Gzip-compressed dumps. Authors, works and editions: five-column TSV (type, key, revision, last modified date, JSON record), with the JSON in the last column | Monthly | CC0 (public domain) |
+| Open Library (Internet Archive) | Authors (~15 M), works (~41 M), editions (~56 M), ratings (~1 M), reading log (~12 M) | Gzip-compressed dumps. Authors, works and editions: five-column TSV (type, key, revision, last modified date, JSON record), with the JSON in the last column | Monthly | No explicit licence: the Internet Archive asserts no new rights over the data (see below) |
 | Project Gutenberg | Over 75,000 public domain ebooks: catalogue and full texts | CSV catalogue, RDF metadata, MARC records, `.txt` texts from mirrors | CSV weekly, RDF daily, MARC weekly on Sundays (*Offline Catalogs*, read on 2026-12-08) | Public domain texts; follow the Project Gutenberg terms of use |
 
 The numbers are indicative (2026 snapshot): measure the real values and record them in `docs/metrics.md`.
 
-**To be verified in the source documentation (step 1.1)**
-- Dump format: five-column TSV, not "one JSON record per line". Also check the format of the ratings and reading log dumps, which is different.
-- Ratings and reading log: they should have only the date, without the time. In that case a replay "in time order" is not very realistic: the streaming must be declared a simulation in the README, or cut.
-- Sizes: the editions dump alone should exceed the 5 GB threshold that requires confirmation (see `CLAUDE.md`).
+**Open Library rules (step 2.1, read on 2026-12-24)**
+- *Data Dumps*: "dumps of all its data, generated every month". *APIs*: for bulk access use the dumps, "please do not use our APIs to bulk download metadata", no HTML scraping. The project uses only the dumps.
+- *Licensing*: no explicit licence, and **no mention of CC0** (this document used to say CC0). The Internet Archive "does not assert any new copyright or other proprietary rights over any of the material in the Open Library database", but warns that "there may be existing rights issues on some contributions and in some jurisdictions". The archive.org item of the dump has no licence field either. Consequence: the project uses the data and links to the source, and does not republish the dumps.
+
+**Open Library dumps (snapshot 2026-11-30, checked on 2026-12-24 without downloading them)**
+- `https://openlibrary.org/data/ol_dump_<type>_latest.txt.gz` redirects to the archive.org item `ol_dump_<date>`, one per month. The snapshot date is the one in the resolved name, not the download date: `latest` changes meaning every month, so the pipeline must record the resolved URL.
+- Sizes are in `docs/metrics.md`. The five files total 17.8 GB compressed; editions alone is 12.7 GB, over the 5 GB threshold of `CLAUDE.md`. The sizes on the documentation page (June 2025) are out of date: it says 9.2 GB for editions.
+- The server supports range requests (`Accept-Ranges: bytes`) and returns an `ETag`, so a download can resume. `https://archive.org/metadata/ol_dump_<date>` gives size, MD5 and SHA-1 of every file: a checksum from the source, to compare with the downloaded file.
+- Files can change after the item is created: the item is of 2026-12-01, the final files of 2026-12-03, and its history keeps earlier, much smaller versions (editions 275 MB, then 12.7 GB). An item that exists is not necessarily complete.
+- Format, checked on the first 256 KB of each file (not on the whole files):
+  - authors, works, editions: TSV without header, five columns (type, key, revision, last modified, JSON);
+  - ratings: four columns (work key, edition key, rating 1-5, date); reading log: four columns (work key, edition key, shelf, date), with the shelves `Want to Read`, `Currently Reading`, `Already Read` and `Stopped Reading` (the last one is rare);
+  - a missing edition key is `\N`, the NULL marker of database exports, not an empty string.
+- Ratings and reading log have **only the date** (`2018-06-20`), no time and no user. Events of the same day have no order, so a stream built from them (phase 7) is a simulation and must be declared as such.
+- Dirty data already visible: `publish_date` is free text (`November 21, 1998`), and the `type` of an author role inside a work is sometimes a string and sometimes an object, so the JSON has no single schema.
 
 **Project Gutenberg rules (read on 2026-12-08)**
 - The `www.gutenberg.org` site was under maintenance from at least 2026-11-17 to at least 2026-11-30: every page answered `503` with `Retry-After` (3600 on 2026-11-17, 21600 on 2026-11-27 and 2026-11-30). It answered again on 2026-12-08.

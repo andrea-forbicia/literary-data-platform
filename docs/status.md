@@ -42,7 +42,9 @@ Update this file at the end of every session.
   - Checked on the real data: staging and RAG reloaded, `paragraph` evaluation identical, one `fixed` question moved (random HNSW build).
   - Approved by fabdendev on 2026-12-24 at `c8ca874`, CI green (284 passed, 23 `data` tests skipped).
 - **Working rules (2026-12-24):** the user runs the commands and Claude explains them one step at a time; Claude handles git, except merges, which the user does; no more quiz at the end of a phase, the study notes are enough (`CLAUDE.md`, rule 9).
-- **Next step:** 2.1, document Open Library (dump format, licence, update frequency, sizes); then the choice of the object storage (2.2).
+- **Phase 2 steps:**
+  - 2.1 Open Library documented in `docs/dataset.md` (2026-12-24, from the official pages, the HTTP headers and the first 256 KB of each dump). Snapshot 2026-11-30, 17.8 GB for the five files (editions 12.7 GB). Corrected: the source declares no CC0 licence. Ratings and reading log have only the date. archive.org publishes MD5 and SHA-1 of every file, useful for 2.3.2. Authors and works together are 4.92 GB, just under the 5 GB threshold; adding any other dump needs the user's confirmation.
+- **Next step:** 2.2, choice of the object storage (SeaweedFS or Garage).
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.
