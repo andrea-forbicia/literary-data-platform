@@ -3,9 +3,9 @@
 Update this file at the end of every session.
 
 - **Roadmap (2026-12-08):** the "Understand and explain" checklists were removed from every phase at the user's request; what matters to know is in the study notes `docs/learning/phase-N.md`.
-- **Current phase:** 1 - Gutenberg end to end, on the `phase-1` branch (PR at the end of the phase). On 2026-12-08 the roadmap was reordered: phases only, in the working order of the old slices (table "Old numbering" at the end of `docs/roadmap.md`). On the same day the whole repository was translated into English.
+- **Current phase:** 2 - Open Library, Spark and data lake, on the `phase-2` branch, opened from `main` on 2026-12-24 (PR at the end of the phase). On 2026-12-08 the roadmap was reordered: phases only, in the working order of the old slices (table "Old numbering" at the end of `docs/roadmap.md`). On the same day the whole repository was translated into English.
 - **Phase 0:** closed. Decisions D1-D6 in `docs/decisions.md`; the choice of LLM and embeddings (formerly 0.7.3) is step 1.7.
-- **Phase 1, done:**
+- **Phase 1:** closed. PR #13 merged into `main` on 2026-12-24 with a merge commit (`e39c74f`): `git revert -m 1 e39c74f` undoes the whole phase. Steps:
   - 1.1 Gutenberg rules and catalogue documented in `docs/dataset.md` (*Robot Access Policy* and *Offline Catalogs* read on 2026-12-08).
   - 1.2 Generic downloader (`ingestion/download.py`, PR #6 and #8, D7-D10) and catalogue (`ingestion/gutenberg.py`, `make gutenberg-catalog`, PR #10, D11-D14). Catalogue downloaded on 2026-12-08 into `raw/gutenberg/2026-12-08/` (numbers in `docs/metrics.md`); unchanged since 8 November despite the weekly schedule. All 21 titles of D2 found (IDs in the D2 update, edition with the lowest ID: D15; PR #12).
   - 1.3 Texts of the 21 books from the main collection of the mirror (D17), with the name rule `-0`, `-8`, no suffix: `ingestion/gutenberg_texts.py`, list in `ingestion/rag_books.csv`, `make gutenberg-texts`. Downloaded on 2026-12-08 into `raw/gutenberg/2026-12-08/texts/` (12.1 MB; numbers in `docs/metrics.md`). Found that the `-8` files are Windows-1252, not Latin-1.
@@ -42,7 +42,7 @@ Update this file at the end of every session.
   - Checked on the real data: staging and RAG reloaded, `paragraph` evaluation identical, one `fixed` question moved (random HNSW build).
   - Approved by fabdendev on 2026-12-24 at `c8ca874`, CI green (284 passed, 23 `data` tests skipped).
 - **Working rules (2026-12-24):** the user runs the commands and Claude explains them one step at a time; Claude handles git, except merges, which the user does; no more quiz at the end of a phase, the study notes are enough (`CLAUDE.md`, rule 9).
-- **Next step:** merge PR #13 with a merge commit (D16), then open `phase-2` from `main`.
+- **Next step:** 2.1, document Open Library (dump format, licence, update frequency, sizes); then the choice of the object storage (2.2).
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.
