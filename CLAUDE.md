@@ -105,7 +105,8 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make up`: starts PostgreSQL with pgvector and the SeaweedFS object storage (`compose.yaml`) and waits until they are healthy; needs the `POSTGRES_*` and `S3_*` variables in `.env`
 - `make down`: stops and removes the containers; the data volumes `literary-data-platform_postgres-data` and `literary-data-platform_seaweedfs-data` are kept
 - Single test: `uv run pytest tests/test_file.py::test_name`
-- Tests marked `integration` use the PostgreSQL of `make up` (a temporary database each) and are skipped when it is not reachable, unless `REQUIRE_POSTGRES=1` (set in CI, where a PostgreSQL service container runs them: D33); tests marked `data` read the local data lake and are skipped when the files are not there
+- Tests marked `integration` use the services of `make up` (a temporary PostgreSQL database each, one temporary SeaweedFS bucket per session) and are skipped when they are not reachable, unless `REQUIRE_POSTGRES=1` and `REQUIRE_S3=1` (set in CI, where service containers run them: D33, D38); tests marked `data` read the local data lake and are skipped when the files are not there
+- `make openlibrary-dumps`: loads the latest Open Library dumps, authors and works by default (others with `DUMPS="ratings"`), into `s3://$S3_BUCKET/raw/openlibrary/<snapshot date>/` through `$DATA_DIR/downloads/`; needs `make up`; editions needs the confirmation for more than 5 GB
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
 - `make rag-chunks`: splits the RAG books into chapters and chunks with both strategies into `$DATA_DIR/rag/gutenberg/<date>/chunks.parquet` (needs the `EMBEDDING_MODEL` and `CHUNK_*` settings)
