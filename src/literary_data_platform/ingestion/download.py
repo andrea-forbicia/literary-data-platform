@@ -16,6 +16,13 @@ retry starts while the first try is still running. They would share the ``.part`
 file and mix their bytes, so each download holds an exclusive lock on a
 ``<name>.lock`` file next to it. The second run waits for the first one, then finds
 the final file and skips it, without a second request to the source.
+
+Large files can be resumed (``resume=True``): after a failure the ``.part`` file is
+kept, and the next attempt, in this run or in a later one, asks the server only for the
+missing bytes (``Range``). The ``ETag`` of the first response is saved next to it and
+sent back as ``If-Range``: if the file has changed at the source, the server sends it
+all again instead of a piece of the new version. Resuming needs ``expected_sha1``, the
+checksum published by the source, which is compared before the final rename.
 """
 
 from __future__ import annotations
@@ -25,6 +32,7 @@ import fcntl
 import hashlib
 import logging
 import os
+import re
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -60,6 +68,10 @@ class SourceUnavailableError(DownloadError):
 
 class NotFoundError(DownloadError):
     """The source answered HTTP 404: the file does not exist there. Not retried."""
+
+
+class ChecksumMismatchError(DownloadError):
+    """The file is whole but its SHA-1 is not the one published by the source."""
 
 
 class _TransientError(Exception):
@@ -98,6 +110,32 @@ class DownloadResult:
     downloaded: bool  # False when the file already existed and was skipped
 
 
+class _Digests:
+    """Size, SHA-256 and SHA-1 of the bytes seen so far.
+
+    SHA-256 is ours, for the manifest. SHA-1 is only there to compare with the checksum
+    published by the source: it detects corruption, it is not a protection from attacks.
+    """
+
+    def __init__(self) -> None:
+        self.size = 0
+        self._sha256 = hashlib.sha256()
+        self._sha1 = hashlib.sha1(usedforsecurity=False)
+
+    def update(self, chunk: bytes) -> None:
+        self._sha256.update(chunk)
+        self._sha1.update(chunk)
+        self.size += len(chunk)
+
+    @property
+    def sha256(self) -> str:
+        return self._sha256.hexdigest()
+
+    @property
+    def sha1(self) -> str:
+        return self._sha1.hexdigest()
+
+
 def download_file(
     session: requests.Session,
     url: str,
@@ -107,6 +145,8 @@ def download_file(
     retry: RetryPolicy | None = None,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     sleep: Callable[[float], None] = time.sleep,
+    expected_sha1: str | None = None,
+    resume: bool = False,
 ) -> DownloadResult:
     """Download ``url`` to ``dest``, unless ``dest`` already exists.
 
@@ -121,25 +161,35 @@ def download_file(
         chunk_size: bytes read and written at a time.
         sleep: function used to wait between attempts. Tests replace it so that they
             do not actually wait.
+        expected_sha1: SHA-1 published by the source, compared with the file before it
+            gets its final name (and with a file that already exists).
+        resume: keep the ``.part`` file after a failure and continue from it.
 
     Raises:
+        ValueError: ``resume`` without ``expected_sha1``. After a crash the end of a
+            ``.part`` file may be damaged, and only the checksum can tell.
+        ChecksumMismatchError: the file is not the one published by the source.
         SourceUnavailableError: the source kept failing with transient errors, or asked
             to wait longer than ``retry.max_retry_after``.
         NotFoundError: the source answered HTTP 404; it is not retried.
         DownloadError: any other permanent failure, such as HTTP 403; not retried.
     """
+    if resume and expected_sha1 is None:
+        raise ValueError("resume=True needs expected_sha1")
     retry = retry or RetryPolicy()
 
     # Fast path without the lock: a file with its final name is always complete.
     if dest.exists():
-        return _skip(url, dest, chunk_size)
+        return _skip(url, dest, chunk_size, expected_sha1)
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     with _exclusive_lock(dest.with_name(dest.name + ".lock")):
         # Check again: another run may have finished the file while we waited.
         if dest.exists():
-            return _skip(url, dest, chunk_size)
-        return _download_with_retry(session, url, dest, timeout, retry, chunk_size, sleep)
+            return _skip(url, dest, chunk_size, expected_sha1)
+        return _download_with_retry(
+            session, url, dest, timeout, retry, chunk_size, sleep, expected_sha1, resume
+        )
 
 
 def _download_with_retry(
@@ -150,15 +200,19 @@ def _download_with_retry(
     retry: RetryPolicy,
     chunk_size: int,
     sleep: Callable[[float], None],
+    expected_sha1: str | None,
+    resume: bool,
 ) -> DownloadResult:
     """The retry loop of ``download_file``; the caller holds the lock on ``dest``."""
     part = dest.with_name(dest.name + ".part")
+    etag_file = part.with_name(part.name + ".etag")
 
     for attempt in range(1, retry.max_attempts + 1):
         try:
-            size, digest = _stream_to_file(session, url, part, timeout, chunk_size)
+            digests = _stream_to_file(session, url, part, etag_file, timeout, chunk_size, resume)
         except _TransientError as exc:
-            part.unlink(missing_ok=True)
+            if not resume:
+                part.unlink(missing_ok=True)
             if exc.retry_after is not None and exc.retry_after > retry.max_retry_after:
                 raise SourceUnavailableError(
                     f"{url}: the server asked to retry after {exc.retry_after:.0f} s, "
@@ -179,22 +233,41 @@ def _download_with_retry(
             )
             sleep(wait)
         except BaseException:
-            # Permanent errors, and also Ctrl+C: never leave a half-written file behind.
-            part.unlink(missing_ok=True)
+            # Permanent errors, and also Ctrl+C: never leave a half-written file behind,
+            # unless it is there to be resumed.
+            if not resume:
+                part.unlink(missing_ok=True)
             raise
         else:
+            if expected_sha1 is not None and digests.sha1 != expected_sha1:
+                # Wrong bytes cannot be repaired by resuming: the next run starts over.
+                part.unlink()
+                etag_file.unlink(missing_ok=True)
+                raise ChecksumMismatchError(
+                    f"{url}: SHA-1 {digests.sha1}, the source published {expected_sha1}"
+                )
             part.replace(dest)
-            logger.info("Downloaded %s to %s (%d bytes)", url, dest, size)
-            return DownloadResult(url, dest, size, digest, downloaded=True)
+            etag_file.unlink(missing_ok=True)
+            logger.info("Downloaded %s to %s (%d bytes)", url, dest, digests.size)
+            return DownloadResult(url, dest, digests.size, digests.sha256, downloaded=True)
 
     raise AssertionError("unreachable: the last attempt either returns or raises")
 
 
-def _skip(url: str, dest: Path, chunk_size: int) -> DownloadResult:
-    """Result for a file that already exists, which is not downloaded again."""
-    size, digest = _file_stats(dest, chunk_size)
+def _skip(url: str, dest: Path, chunk_size: int, expected_sha1: str | None) -> DownloadResult:
+    """Result for a file that already exists, which is not downloaded again.
+
+    A file that does not match ``expected_sha1`` is an error and is left where it is:
+    either it was damaged on disk or the source has published another version, and
+    overwriting it is not a decision for the downloader.
+    """
+    digests = _file_digests(dest, chunk_size)
+    if expected_sha1 is not None and digests.sha1 != expected_sha1:
+        raise ChecksumMismatchError(
+            f"{dest} already exists with SHA-1 {digests.sha1}, the source published {expected_sha1}"
+        )
     logger.info("Skipping %s: %s already exists", url, dest)
-    return DownloadResult(url, dest, size, digest, downloaded=False)
+    return DownloadResult(url, dest, digests.size, digests.sha256, downloaded=False)
 
 
 @contextmanager
@@ -239,29 +312,66 @@ def parse_retry_after(value: str | None, now: datetime | None = None) -> float |
 
 
 def _stream_to_file(
-    session: requests.Session, url: str, part: Path, timeout: float, chunk_size: int
-) -> tuple[int, str]:
-    """Write the body of ``url`` to ``part``; return its size and SHA-256."""
+    session: requests.Session,
+    url: str,
+    part: Path,
+    etag_file: Path,
+    timeout: float,
+    chunk_size: int,
+    resume: bool,
+) -> _Digests:
+    """Write the body of ``url`` to ``part``; return the digests of the whole file.
+
+    With ``resume``, continue from the bytes already in ``part`` when possible.
+    """
+    headers = {}
+    done = _Digests()  # the bytes already in the .part file
+    if resume:
+        # Offsets count the bytes of the file, so the transfer must not be compressed.
+        headers["Accept-Encoding"] = "identity"
+        # Without the ETag we could not tell whether the file has changed: start over.
+        if part.exists() and etag_file.exists():
+            # Read before the request, so that the connection does not wait idle.
+            done = _file_digests(part, chunk_size)
+        if done.size > 0:
+            headers["Range"] = f"bytes={done.size}-"
+            headers["If-Range"] = etag_file.read_text(encoding="utf-8")
+
     try:
-        with session.get(url, stream=True, timeout=timeout) as response:
-            if response.status_code in RETRYABLE_STATUS_CODES:
+        with session.get(url, stream=True, timeout=timeout, headers=headers) as response:
+            status = response.status_code
+            if status in RETRYABLE_STATUS_CODES:
                 raise _TransientError(
-                    f"HTTP {response.status_code}",
+                    f"HTTP {status}",
                     parse_retry_after(response.headers.get("Retry-After")),
                 )
-            if response.status_code == 404:
+            if status == 404:
                 raise NotFoundError(f"{url}: HTTP 404, the file does not exist")
-            if response.status_code != 200:
-                raise DownloadError(f"{url}: HTTP {response.status_code}, not retrying")
 
-            expected = _expected_size(response)
-            digest = hashlib.sha256()
-            size = 0
-            with part.open("wb") as file:
+            if done.size > 0 and status in (206, 416):
+                start, total = _parse_content_range(response.headers.get("Content-Range"))
+                if status == 416 and total == done.size:
+                    # No bytes left to send: the last run died just before the rename.
+                    return done
+                if status == 416 or start != done.size:
+                    etag_file.unlink()  # the next attempt starts over
+                    raise _TransientError(f"HTTP {status}: cannot resume from byte {done.size}")
+                logger.info("Resuming %s from byte %d", url, done.size)
+                digests, expected, mode = done, total, "ab"
+            elif status == 200:
+                digests, expected, mode = _Digests(), _expected_size(response), "wb"
+                etag_file.unlink(missing_ok=True)
+            else:
+                raise DownloadError(f"{url}: HTTP {status}, not retrying")
+
+            with part.open(mode) as file:
+                if resume and status == 200:
+                    # Saved after the old .part has been emptied: this ETag never sits
+                    # next to the bytes of another version.
+                    _save_etag(response, etag_file)
                 for chunk in response.iter_content(chunk_size=chunk_size):
                     file.write(chunk)
-                    digest.update(chunk)
-                    size += len(chunk)
+                    digests.update(chunk)
                 # Make the bytes durable before the rename in the caller: otherwise,
                 # after a power cut, the rename could survive and the data not.
                 file.flush()
@@ -269,9 +379,37 @@ def _stream_to_file(
     except RETRYABLE_EXCEPTIONS as exc:
         raise _TransientError(f"{type(exc).__name__}: {exc}") from exc
 
-    if expected is not None and size != expected:
-        raise _TransientError(f"incomplete body: received {size} of {expected} bytes")
-    return size, digest.hexdigest()
+    if expected is not None and digests.size != expected:
+        raise _TransientError(f"incomplete body: received {digests.size} of {expected} bytes")
+    return digests
+
+
+def _save_etag(response: requests.Response, etag_file: Path) -> None:
+    """Save the ``ETag`` needed to resume, if the response can be resumed.
+
+    A weak ETag (``W/...``) promises the same content, not the same bytes, and HTTP does
+    not allow it in ``If-Range``. A compressed transfer would make the offsets wrong.
+    """
+    etag = response.headers.get("ETag")
+    encoding = response.headers.get("Content-Encoding", "identity")
+    if etag and not etag.startswith("W/") and encoding == "identity":
+        etag_file.write_text(etag, encoding="utf-8")
+
+
+def _parse_content_range(value: str | None) -> tuple[int | None, int | None]:
+    """First byte and total size in a ``Content-Range`` header, None if not given.
+
+    ``bytes 100-199/200`` gives (100, 200); ``bytes */200``, sent with HTTP 416, gives
+    (None, 200).
+    """
+    match = re.fullmatch(r"bytes (?:(\d+)-\d+|\*)/(\d+|\*)", value or "")
+    if match is None:
+        return None, None
+    start, total = match.groups()
+    return (
+        int(start) if start is not None else None,
+        int(total) if total != "*" else None,
+    )
 
 
 def _expected_size(response: requests.Response) -> int | None:
@@ -287,12 +425,10 @@ def _expected_size(response: requests.Response) -> int | None:
     return int(length) if length is not None and length.isdecimal() else None
 
 
-def _file_stats(path: Path, chunk_size: int) -> tuple[int, str]:
-    """Size and SHA-256 of a file on disk, read in chunks."""
-    digest = hashlib.sha256()
-    size = 0
+def _file_digests(path: Path, chunk_size: int) -> _Digests:
+    """Size and checksums of a file on disk, read in chunks."""
+    digests = _Digests()
     with path.open("rb") as file:
         while chunk := file.read(chunk_size):
-            digest.update(chunk)
-            size += len(chunk)
-    return size, digest.hexdigest()
+            digests.update(chunk)
+    return digests

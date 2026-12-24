@@ -8,10 +8,12 @@ from pathlib import Path
 import pytest
 import requests
 import responses
+from responses.matchers import header_matcher
 from responses.registries import OrderedRegistry
 
 from literary_data_platform.ingestion import download
 from literary_data_platform.ingestion.download import (
+    ChecksumMismatchError,
     DownloadError,
     NotFoundError,
     RetryPolicy,
@@ -277,3 +279,165 @@ def test_existing_file_is_skipped_without_creating_lock(mocked, waits, tmp_path)
     fetch(tmp_path / "book.txt", waits)
 
     assert names(tmp_path) == ["book.txt"]
+
+
+# --- Checksum of the source and resumed downloads ---
+
+SHA1 = hashlib.sha1(BODY).hexdigest()
+ETAG = '"version-1"'
+HALF = 1000
+
+
+def fetch_resumable(dest: Path, waits: list[float], expected_sha1: str = SHA1):
+    # A small chunk size, so that the bytes before a dropped connection reach the disk.
+    with requests.Session() as session:
+        return download_file(
+            session,
+            URL,
+            dest,
+            retry=POLICY,
+            sleep=waits.append,
+            chunk_size=100,
+            expected_sha1=expected_sha1,
+            resume=True,
+        )
+
+
+def leave_half_file(folder: Path) -> None:
+    """The files left by a run killed after HALF bytes."""
+    (folder / "book.txt.part").write_bytes(BODY[:HALF])
+    (folder / "book.txt.part.etag").write_text(ETAG)
+
+
+def add_dropped_response(mocked) -> None:
+    """A response that announces the whole file and drops after HALF bytes."""
+    mocked.get(URL, body=BODY[:HALF], headers={"Content-Length": str(len(BODY)), "ETag": ETAG})
+
+
+def add_rest_of_file(mocked) -> None:
+    """The missing bytes, served only if the request asks exactly for them."""
+    mocked.get(
+        URL,
+        status=206,
+        body=BODY[HALF:],
+        headers={"Content-Range": f"bytes {HALF}-{len(BODY) - 1}/{len(BODY)}"},
+        match=[header_matcher({"Range": f"bytes={HALF}-", "If-Range": ETAG})],
+    )
+
+
+def test_wrong_checksum_is_an_error_and_leaves_no_file(mocked, waits, tmp_path):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    with pytest.raises(ChecksumMismatchError, match="0000"):
+        fetch_resumable(tmp_path / "book.txt", waits, expected_sha1="0" * 40)
+
+    assert names(tmp_path) == ["book.txt.lock"]
+
+
+def test_existing_file_with_wrong_checksum_is_an_error_and_is_kept(mocked, waits, tmp_path):
+    dest = tmp_path / "book.txt"
+    dest.write_bytes(b"another version")
+
+    with pytest.raises(ChecksumMismatchError, match="already exists"):
+        fetch_resumable(dest, waits)
+
+    assert dest.read_bytes() == b"another version"
+
+
+def test_resume_needs_a_checksum(tmp_path):
+    with requests.Session() as session, pytest.raises(ValueError, match="expected_sha1"):
+        download_file(session, URL, tmp_path / "book.txt", resume=True)
+
+
+def test_dropped_connection_is_resumed_in_the_same_run(mocked, waits, tmp_path):
+    add_dropped_response(mocked)
+    add_rest_of_file(mocked)
+
+    result = fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert result.size_bytes == len(BODY)
+    assert result.sha256 == hashlib.sha256(BODY).hexdigest()  # of the whole file
+    assert waits == [2.0]
+    assert names(tmp_path) == ["book.txt", "book.txt.lock"]
+
+
+def test_file_left_by_a_killed_run_is_resumed(mocked, waits, tmp_path):
+    leave_half_file(tmp_path)
+    add_rest_of_file(mocked)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert names(tmp_path) == ["book.txt", "book.txt.lock"]
+
+
+def test_half_file_is_kept_when_the_run_gives_up(mocked, waits, tmp_path):
+    add_dropped_response(mocked)
+    mocked.get(URL, status=503)
+    mocked.get(URL, status=503)
+
+    with pytest.raises(SourceUnavailableError):
+        fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt.part").read_bytes() == BODY[:HALF]
+    assert (tmp_path / "book.txt.part.etag").read_text() == ETAG
+
+
+def test_starts_over_when_the_file_changed_at_the_source(mocked, waits, tmp_path):
+    # If-Range does not match any more: the server ignores Range and answers 200.
+    (tmp_path / "book.txt.part").write_bytes(b"old version " * 10)
+    (tmp_path / "book.txt.part.etag").write_text('"version-0"')
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+def test_starts_over_when_the_etag_is_missing(mocked, waits, tmp_path):
+    (tmp_path / "book.txt.part").write_bytes(BODY[:HALF])
+    mocked.get(URL, body=BODY)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert "Range" not in mocked.calls[0].request.headers
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+def test_weak_etag_is_not_used_to_resume(mocked, waits, tmp_path):
+    mocked.get(
+        URL, body=BODY[:HALF], headers={"Content-Length": str(len(BODY)), "ETag": 'W/"weak"'}
+    )
+    mocked.get(URL, body=BODY)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert "Range" not in mocked.calls[1].request.headers
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+def test_complete_part_file_only_needs_the_rename(mocked, waits, tmp_path):
+    # Killed after the last byte and before the rename: no byte is left to ask for.
+    (tmp_path / "book.txt.part").write_bytes(BODY)
+    (tmp_path / "book.txt.part.etag").write_text(ETAG)
+    mocked.get(URL, status=416, headers={"Content-Range": f"bytes */{len(BODY)}"})
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert names(tmp_path) == ["book.txt", "book.txt.lock"]
+
+
+def test_starts_over_when_the_server_sends_another_range(mocked, waits, tmp_path):
+    leave_half_file(tmp_path)
+    mocked.get(
+        URL,
+        status=206,
+        body=BODY[HALF + 1 :],
+        headers={"Content-Range": f"bytes {HALF + 1}-{len(BODY) - 1}/{len(BODY)}"},
+    )
+    mocked.get(URL, body=BODY)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY

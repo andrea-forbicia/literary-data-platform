@@ -976,3 +976,25 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - More explicit code than with `s3fs`, which can still be added later if reading
     Parquet with pandas needs it.
   - Spark does not use this client: it reads S3 through its own `s3a` connector.
+
+## D37. Path of the dumps: local disk first, then the object storage
+
+- **Status:** accepted (step 2.3, 2026-12-24)
+- **Context:** the dumps are up to 12.7 GB and take from minutes to about an hour, so a
+  download must resume after an interruption, and `raw/` must hold only whole, verified
+  files. archive.org accepts `Range` with `If-Range` and publishes the SHA-1 of every file.
+- **Decision:** download to a temporary folder on the local disk, resume there, compare
+  the SHA-1 with the published one, and only then upload to `raw/` with a conditional
+  write. The downloader of phase 1 (D7-D10) is extended, not replaced.
+- **Alternatives considered:**
+  - *Streaming from the source straight into a multipart upload.* No local disk needed
+    and closer to a cloud worker without storage. Rejected: a resumed run has lost the
+    running checksum and cannot read back the parts of an unfinished upload, so the file
+    could be verified only after it is visible in `raw/`.
+- **Consequences:**
+  - Temporary disk space for the file being processed.
+  - The `ETag` is kept next to the `.part` file and sent as `If-Range`: if the file
+    changes at the source, the download starts over instead of mixing two versions.
+  - Resuming requires a published checksum: after a power cut the end of a `.part` file
+    may be damaged, and nothing else would notice.
+  - A wrong checksum deletes the `.part` file and stops the run, without a retry.
