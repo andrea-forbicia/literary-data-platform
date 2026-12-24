@@ -157,8 +157,9 @@ def chat(
     """One non-streaming ``POST /api/chat`` to Ollama.
 
     Raises:
-        LLMError: connection failure, timeout, HTTP error, unexpected body, or a prompt
-            over half the context window (Ollama may have cut its start).
+        LLMError: connection failure, timeout, HTTP error, unexpected body (also one
+            without ``prompt_eval_count``), or a prompt over half the context window
+            (Ollama may have cut its start).
     """
     body = {
         "model": settings.model,
@@ -171,12 +172,13 @@ def chat(
         response.raise_for_status()
         data = response.json()
         text = data["message"]["content"]
+        # Required, not defaulted to 0: without it a truncated prompt would go unnoticed.
+        prompt_tokens = int(data["prompt_eval_count"])
     except requests.RequestException as exc:
         raise LLMError(f"Ollama request failed: {exc}") from exc
     except (ValueError, KeyError, TypeError) as exc:
         raise LLMError(f"unexpected answer from Ollama: {exc!r}") from exc
 
-    prompt_tokens = int(data.get("prompt_eval_count", 0))
     if prompt_tokens > prompt_budget(settings.num_ctx):
         raise LLMError(
             f"the prompt ({prompt_tokens} tokens) is over half the context window of "

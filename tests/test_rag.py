@@ -155,6 +155,16 @@ def test_a_body_without_message_becomes_an_llm_error():
         chat(session, SETTINGS, [])
 
 
+@responses.activate
+def test_a_body_without_the_prompt_count_becomes_an_llm_error():
+    # Without the count nobody can tell whether Ollama cut the prompt: fail closed.
+    body = ollama_body("Answer [1].")
+    del body["prompt_eval_count"]
+    responses.post(CHAT_URL, json=body)
+    with requests.Session() as session, pytest.raises(LLMError, match="prompt_eval_count"):
+        chat(session, SETTINGS, [])
+
+
 def test_a_server_that_is_not_running_becomes_an_llm_error():
     closed = LLMSettings("http://127.0.0.1:9", "m", 0.0, 4096, timeout=2)  # port 9: discard
     with requests.Session() as session, pytest.raises(LLMError, match="request failed"):
