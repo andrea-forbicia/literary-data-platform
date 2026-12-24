@@ -960,3 +960,19 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     can be downloaded again.
   - Spark over `s3a` is declared to work by the SeaweedFS README; to be checked here in
     step 2.7.
+
+## D36. S3 client in Python: `boto3`
+
+- **Status:** accepted (step 2.3, 2026-12-24)
+- **Context:** the ingestion writes files of up to 12.7 GB to the object storage (D35)
+  through the S3 API: it needs multipart uploads and conditional writes.
+- **Decision:** `boto3`, the official AWS client, pointed at SeaweedFS with
+  `endpoint_url`. Against AWS the same code needs only another configuration.
+- **Alternatives considered:**
+  - *`s3fs`.* S3 seen as a file system (`open`, `read`, `write`), and pandas reads
+    `s3://` paths through it. Rejected for the ingestion: it hides the S3 operations
+    (multipart, conditional headers) that this step has to control and explain.
+- **Consequences:**
+  - More explicit code than with `s3fs`, which can still be added later if reading
+    Parquet with pandas needs it.
+  - Spark does not use this client: it reads S3 through its own `s3a` connector.
