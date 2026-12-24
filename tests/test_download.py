@@ -441,3 +441,20 @@ def test_starts_over_when_the_server_sends_another_range(mocked, waits, tmp_path
     fetch_resumable(tmp_path / "book.txt", waits)
 
     assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Sun, 08 Nov 2026 03:04:05 GMT", datetime(2026, 11, 8, 3, 4, 5, tzinfo=UTC)),
+        ("last week", None),
+        (None, None),
+    ],
+)
+def test_last_modified_is_kept_when_the_source_sends_a_date(tmp_path, header, expected):
+    headers = {} if header is None else {"Last-Modified": header}
+    with responses.RequestsMock() as mocked, requests.Session() as session:
+        mocked.get("https://example.org/dated.txt", body=b"text", headers=headers)
+        result = download_file(session, "https://example.org/dated.txt", tmp_path / "dated.txt")
+
+    assert result.last_modified == expected

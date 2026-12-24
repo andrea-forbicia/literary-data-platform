@@ -38,11 +38,16 @@ REGION = "us-east-1"
 
 
 class ObjectStorageError(Exception):
-    """A file could not be stored."""
+    """A file could not be stored, or is not there to be read."""
 
 
 class ObjectConflictError(ObjectStorageError):
     """The key already holds an object with a different content."""
+
+
+# Everything a call to this module can raise: ours, and the two families of boto3 (no
+# answer from the server, and an error answered by the server).
+STORAGE_ERRORS = (ObjectStorageError, BotoCoreError, ClientError)
 
 
 @dataclass(frozen=True)

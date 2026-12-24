@@ -19,7 +19,7 @@ from literary_data_platform.ingestion.openlibrary import (
     source_files,
 )
 from literary_data_platform.ingestion.openlibrary_manifest import main as manifest_main
-from literary_data_platform.ingestion.openlibrary_manifest import manifest_key
+from literary_data_platform.raw_layer import manifest_key
 
 OPENLIBRARY = "https://openlibrary.example.org"
 ARCHIVE = "https://archive.example.org"
@@ -209,7 +209,9 @@ def load_and_close(environ, snapshot: date, dumps=DUMPS) -> int:
 
 
 def manifest_exists(s3, bucket: str, snapshot: date) -> bool:
-    return "Contents" in s3.list_objects_v2(Bucket=bucket, Prefix=manifest_key(snapshot))
+    return "Contents" in s3.list_objects_v2(
+        Bucket=bucket, Prefix=manifest_key("openlibrary", snapshot)
+    )
 
 
 @pytest.mark.integration
@@ -218,7 +220,7 @@ def test_manifest_describes_every_dump(s3, test_bucket, environ, mocked, snapsho
 
     assert load_and_close(environ, snapshot) == 0
 
-    stored = s3.get_object(Bucket=test_bucket, Key=manifest_key(snapshot))
+    stored = s3.get_object(Bucket=test_bucket, Key=manifest_key("openlibrary", snapshot))
     manifest = json.loads(stored["Body"].read())
     assert manifest["source"] == "openlibrary"
     assert manifest["snapshot"] == str(snapshot)
@@ -251,11 +253,11 @@ def test_incomplete_snapshot_gets_no_manifest(s3, test_bucket, environ, mocked, 
 def test_second_manifest_run_changes_nothing(s3, test_bucket, environ, mocked, snapshot):
     publish(mocked, snapshot, ALL_DUMPS)
     assert load_and_close(environ, snapshot) == 0
-    first = s3.head_object(Bucket=test_bucket, Key=manifest_key(snapshot))
+    first = s3.head_object(Bucket=test_bucket, Key=manifest_key("openlibrary", snapshot))
 
     assert manifest_main(["--date", str(snapshot)], environ=environ) == 0
 
-    second = s3.head_object(Bucket=test_bucket, Key=manifest_key(snapshot))
+    second = s3.head_object(Bucket=test_bucket, Key=manifest_key("openlibrary", snapshot))
     assert (second["ETag"], second["LastModified"]) == (first["ETag"], first["LastModified"])
 
 

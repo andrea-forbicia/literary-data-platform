@@ -1,10 +1,9 @@
 """Stage the Project Gutenberg texts: decode them and remove the boilerplate.
 
-Input: the raw texts of a snapshot, stored with their original names (decision D17)::
+Input: the raw texts of a complete snapshot, stored with their original names (decisions
+D17 and D40)::
 
-    $DATA_DIR/raw/gutenberg/<YYYY-MM-DD>/texts/1342-0.txt
-
-Only ``*.txt`` files are read: the downloader leaves ``.lock`` files next to them.
+    s3://$S3_BUCKET/raw/gutenberg/<YYYY-MM-DD>/texts/1342-0.txt
 
 Output: one Parquet table (decision D21), one row per book::
 
@@ -42,7 +41,10 @@ from pathlib import Path
 import pandas as pd
 
 from literary_data_platform.config import SettingError, load_env_file, require_path
-from literary_data_platform.ingestion.gutenberg_texts import texts_dir
+from literary_data_platform.ingestion.gutenberg import SOURCE
+from literary_data_platform.ingestion.gutenberg_texts import TEXTS_PREFIX
+from literary_data_platform.object_storage import STORAGE_ERRORS, s3_client, s3_settings
+from literary_data_platform.raw_layer import latest_snapshot, read_files
 from literary_data_platform.transform.gutenberg_catalog import (
     StagingError,
     staging_dir,
@@ -140,26 +142,25 @@ def extract_body(text: str) -> Body:
     )
 
 
-def stage_text(path: Path) -> StagedText:
+def stage_text(name: str, raw: bytes) -> StagedText:
     """Decode and clean one raw text file.
 
     Raises:
         TextFormatError: the name, the bytes or the markers are not as expected; the
             message names the file.
     """
-    ebook_id, encoding = parse_file_name(path.name)
-    raw = path.read_bytes()
+    ebook_id, encoding = parse_file_name(name)
     try:
         decoded = raw.decode(encoding)
     except UnicodeDecodeError as exc:
-        raise TextFormatError(f"{path.name}: not valid {encoding}: {exc}") from exc
+        raise TextFormatError(f"{name}: not valid {encoding}: {exc}") from exc
     try:
         body = extract_body(normalize_newlines(decoded))
     except TextFormatError as exc:
-        raise TextFormatError(f"{path.name}: {exc}") from exc
+        raise TextFormatError(f"{name}: {exc}") from exc
     return StagedText(
         ebook_id=ebook_id,
-        source_file=path.name,
+        source_file=name,
         encoding=encoding,
         had_bom=raw.startswith(b"\xef\xbb\xbf"),
         had_crlf=b"\r\n" in raw,
@@ -170,13 +171,13 @@ def stage_text(path: Path) -> StagedText:
     )
 
 
-def build_texts_table(folder: Path) -> pd.DataFrame:
-    """Stage every ``*.txt`` file of ``folder`` into one table, sorted by ebook ID.
+def build_texts_table(files: Mapping[str, bytes]) -> pd.DataFrame:
+    """Stage the raw texts, given by file name, into one table sorted by ebook ID.
 
     Raises:
         TextFormatError: a file cannot be staged, or two files hold the same book.
     """
-    rows = [stage_text(path) for path in sorted(folder.glob("*.txt"))]
+    rows = [stage_text(name, raw) for name, raw in sorted(files.items())]
     ids = [row.ebook_id for row in rows]
     duplicates = sorted({ebook_id for ebook_id in ids if ids.count(ebook_id) > 1})
     if duplicates:
@@ -196,22 +197,20 @@ def build_texts_table(folder: Path) -> pd.DataFrame:
 
 
 def latest_texts_snapshot(data_dir: Path) -> date:
-    """The most recent snapshot date with at least one raw text.
+    """The most recent snapshot date with staged texts, for the steps that read them.
 
     Raises:
-        StagingError: no snapshot has texts.
+        StagingError: no snapshot has staged texts.
     """
-    raw_dir = data_dir / "raw" / "gutenberg"
+    root = data_dir / "staging" / "gutenberg"
     snapshots = []
-    for folder in raw_dir.glob("*/texts/"):
+    for path in root.glob("*/texts.parquet"):
         try:
-            snapshot = date.fromisoformat(folder.parent.name)
+            snapshots.append(date.fromisoformat(path.parent.name))
         except ValueError:
             continue  # not a snapshot folder
-        if any(folder.glob("*.txt")):
-            snapshots.append(snapshot)
     if not snapshots:
-        raise StagingError(f"no raw texts under {raw_dir}: run make gutenberg-texts")
+        raise StagingError(f"no staged texts under {root}: run make gutenberg-staging")
     return max(snapshots)
 
 
@@ -225,18 +224,20 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         "--date",
         type=date.fromisoformat,
         default=None,
-        help="snapshot date, YYYY-MM-DD (default: the latest snapshot with texts)",
+        help="snapshot date, YYYY-MM-DD (default: the latest one in the raw layer)",
     )
     args = parser.parse_args(argv)
 
     try:
         data_dir = require_path("DATA_DIR", environ)
-        snapshot = args.date or latest_texts_snapshot(data_dir)
-        source = texts_dir(data_dir, snapshot)
-        if not any(source.glob("*.txt")):
-            raise StagingError(f"no raw texts for {snapshot} in {source}")
-        table = build_texts_table(source)
-    except (SettingError, StagingError) as exc:
+        storage = s3_settings(environ)
+        client = s3_client(storage)
+        snapshot = args.date or latest_snapshot(client, storage.bucket, SOURCE)
+        files = read_files(client, storage.bucket, SOURCE, snapshot, TEXTS_PREFIX)
+        table = build_texts_table(
+            {name.removeprefix(TEXTS_PREFIX): raw for name, raw in files.items()}
+        )
+    except (SettingError, StagingError, *STORAGE_ERRORS) as exc:
         logger.error("%s", exc)
         return 1
 

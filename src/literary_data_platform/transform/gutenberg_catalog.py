@@ -1,8 +1,8 @@
 """Stage the Project Gutenberg catalogue: clean it and normalise its lists.
 
-Input: the raw catalogue of a snapshot (decision D12)::
+Input: the raw catalogue of a complete snapshot (decisions D12 and D40)::
 
-    $DATA_DIR/raw/gutenberg/<YYYY-MM-DD>/pg_catalog.csv.gz
+    s3://$S3_BUCKET/raw/gutenberg/<YYYY-MM-DD>/pg_catalog.csv.gz
 
 Output: Parquet files (decision D19), one table each, in the staging folder of the
 same snapshot::
@@ -37,6 +37,7 @@ files. Run it with ``make gutenberg-staging`` or::
 from __future__ import annotations
 
 import argparse
+import io
 import logging
 import os
 import re
@@ -45,11 +46,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import BinaryIO
 
 import pandas as pd
 
 from literary_data_platform.config import SettingError, load_env_file, require_path
-from literary_data_platform.ingestion.gutenberg import CATALOG_FILE_NAME, catalog_path
+from literary_data_platform.ingestion.gutenberg import CATALOG_FILE_NAME, SOURCE
+from literary_data_platform.object_storage import STORAGE_ERRORS, s3_client, s3_settings
+from literary_data_platform.raw_layer import latest_snapshot, read_files
 
 logger = logging.getLogger(__name__)
 
@@ -196,14 +200,14 @@ def parse_author(mention: str) -> AuthorMention:
     )
 
 
-def read_catalog(path: Path) -> pd.DataFrame:
+def read_catalog(source: Path | BinaryIO) -> pd.DataFrame:
     """Read the raw catalogue, every column as text.
 
     ``keep_default_na=False`` keeps strings such as ``"NA"`` or ``"null"`` as they are:
     by default pandas would turn them into missing values. Empty fields stay empty
     strings, and staging decides what they mean.
     """
-    return pd.read_csv(path, dtype=str, keep_default_na=False, compression="gzip")
+    return pd.read_csv(source, dtype=str, keep_default_na=False, compression="gzip")
 
 
 def _pairs(catalog: pd.DataFrame, column: str, value_name: str) -> pd.DataFrame:
@@ -312,26 +316,6 @@ def write_tables(tables: Mapping[str, pd.DataFrame], folder: Path) -> list[Path]
     return paths
 
 
-def latest_snapshot(data_dir: Path) -> date:
-    """The most recent snapshot date with a raw catalogue.
-
-    Raises:
-        StagingError: no snapshot has a catalogue.
-    """
-    raw_dir = data_dir / "raw" / "gutenberg"
-    snapshots = []
-    for folder in raw_dir.glob("*/"):
-        try:
-            snapshot = date.fromisoformat(folder.name)
-        except ValueError:
-            continue  # not a snapshot folder
-        if (folder / CATALOG_FILE_NAME).is_file():
-            snapshots.append(snapshot)
-    if not snapshots:
-        raise StagingError(f"no raw catalogue under {raw_dir}: run make gutenberg-catalog")
-    return max(snapshots)
-
-
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
     """Command line entry point. Returns 0 on success, 1 on error.
 
@@ -342,26 +326,24 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         "--date",
         type=date.fromisoformat,
         default=None,
-        help="snapshot date, YYYY-MM-DD (default: the latest snapshot with a catalogue)",
+        help="snapshot date, YYYY-MM-DD (default: the latest one in the raw layer)",
     )
     args = parser.parse_args(argv)
 
     try:
         data_dir = require_path("DATA_DIR", environ)
-        snapshot = args.date or latest_snapshot(data_dir)
-    except (SettingError, StagingError) as exc:
-        logger.error("%s", exc)
-        return 1
-
-    source = catalog_path(data_dir, snapshot)
-    if not source.is_file():
-        logger.error("No raw catalogue for %s: %s is missing", snapshot, source)
+        storage = s3_settings(environ)
+        client = s3_client(storage)
+        snapshot = args.date or latest_snapshot(client, storage.bucket, SOURCE)
+        files = read_files(client, storage.bucket, SOURCE, snapshot, CATALOG_FILE_NAME)
+    except (SettingError, *STORAGE_ERRORS) as exc:
+        logger.error("Raw catalogue not read: %s", exc)
         return 1
 
     try:
-        tables = build_tables(read_catalog(source))
+        tables = build_tables(read_catalog(io.BytesIO(files[CATALOG_FILE_NAME])))
     except ValueError as exc:
-        logger.error("Catalogue %s rejected, nothing written: %s", source, exc)
+        logger.error("Catalogue of %s rejected, nothing written: %s", snapshot, exc)
         return 1
     paths = write_tables(tables, staging_dir(data_dir, snapshot))
     for path, (name, table) in zip(paths, tables.items(), strict=True):

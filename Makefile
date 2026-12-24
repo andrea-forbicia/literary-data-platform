@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest gutenberg-catalog gutenberg-texts gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
+.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest gutenberg-catalog gutenberg-texts gutenberg-manifest gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -33,13 +33,20 @@ up:
 down:
 	docker compose down
 
-## Download the Project Gutenberg catalogue into $DATA_DIR/raw/gutenberg/<today>/.
+## Download the Project Gutenberg catalogue into raw/gutenberg/<today>/ of the object storage
+## (needs make up).
 gutenberg-catalog:
 	uv run python -m literary_data_platform.ingestion.gutenberg
 
-## Download the texts of the RAG books into $DATA_DIR/raw/gutenberg/<today>/texts/.
+## Download the texts of the RAG books into raw/gutenberg/<today>/texts/ of the object storage
+## (needs make up).
 gutenberg-texts:
 	uv run python -m literary_data_platform.ingestion.gutenberg_texts
+
+## Close the latest Gutenberg snapshot with raw/gutenberg/<date>/manifest.json. Stops if the
+## catalogue or a text is missing (needs make up).
+gutenberg-manifest:
+	uv run python -m literary_data_platform.ingestion.gutenberg_manifest
 
 ## Load the latest Open Library dumps into raw/ of the object storage (needs make up).
 ## Authors and works by default; others with DUMPS="ratings reading-log".

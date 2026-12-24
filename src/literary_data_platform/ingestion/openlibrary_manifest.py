@@ -18,17 +18,12 @@ run, so running it again gives the same bytes and is a skip. Run it with
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import logging
-import tempfile
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime
-from pathlib import Path
+from datetime import date
 
 import requests
 from botocore.client import BaseClient
-from botocore.exceptions import BotoCoreError, ClientError
 
 from literary_data_platform.config import SettingError, load_env_file, require_env
 from literary_data_platform.ingestion.download import DownloadError
@@ -41,30 +36,24 @@ from literary_data_platform.ingestion.openlibrary import (
     source_files,
 )
 from literary_data_platform.object_storage import (
+    STORAGE_ERRORS,
     ObjectConflictError,
-    ObjectStorageError,
     head_object,
     s3_client,
     s3_settings,
-    upload_if_absent,
 )
+from literary_data_platform.raw_layer import IncompleteSnapshotError, utc_text, write_manifest
 
 logger = logging.getLogger(__name__)
 
-
-class IncompleteSnapshotError(Exception):
-    """Some dumps of the snapshot are not in the raw layer yet."""
-
-
-def manifest_key(snapshot: date) -> str:
-    """Key of the manifest of a snapshot."""
-    return f"raw/openlibrary/{snapshot.isoformat()}/manifest.json"
+# Name of the source in the raw layer.
+SOURCE = "openlibrary"
 
 
-def build_manifest(
+def describe_dumps(
     client: BaseClient, bucket: str, snapshot: date, available: Mapping[str, SourceFile]
-) -> dict:
-    """Describe the stored files of a snapshot, after comparing them with the source.
+) -> list[dict]:
+    """Manifest entries of the dumps of a snapshot, after comparing them with the source.
 
     Args:
         client: S3 client.
@@ -100,34 +89,15 @@ def build_manifest(
                 "sha256": metadata["sha256"],
                 "source_sha1": source.sha1,
                 "source_url": source.url,
-                "source_last_modified": _utc(source.last_modified),
-                "stored_at": _utc(stored["LastModified"]),
+                "source_last_modified": utc_text(source.last_modified),
+                "stored_at": utc_text(stored["LastModified"]),
             }
         )
     if missing:
         raise IncompleteSnapshotError(
             f"snapshot {snapshot} is not complete, missing: {', '.join(missing)}"
         )
-    return {"source": "openlibrary", "snapshot": snapshot.isoformat(), "files": files}
-
-
-def write_manifest(client: BaseClient, bucket: str, snapshot: date, manifest: dict) -> bool:
-    """Store the manifest; False if the same one is already there.
-
-    Raises:
-        ObjectConflictError: the snapshot already has a different manifest.
-    """
-    body = (json.dumps(manifest, indent=2) + "\n").encode()
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "manifest.json"
-        path.write_bytes(body)
-        sha256 = hashlib.sha256(body).hexdigest()
-        return upload_if_absent(client, bucket, manifest_key(snapshot), path, sha256)
-
-
-def _utc(moment: datetime) -> str:
-    """ISO 8601 in UTC, to the second, such as ``2026-12-03T11:08:07Z``."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return files
 
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
@@ -156,19 +126,13 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         try:
             snapshot = args.date or latest_snapshot(session, openlibrary_url)
             available = source_files(session, archive_url, snapshot)
-            manifest = build_manifest(client, storage.bucket, snapshot, available)
-            write_manifest(client, storage.bucket, snapshot, manifest)
-        except (
-            DownloadError,
-            IncompleteSnapshotError,
-            ObjectStorageError,
-            BotoCoreError,
-            ClientError,
-        ) as exc:
+            files = describe_dumps(client, storage.bucket, snapshot, available)
+            write_manifest(client, storage.bucket, SOURCE, snapshot, files)
+        except (DownloadError, *STORAGE_ERRORS) as exc:
             logger.error("Manifest not written: %s", exc)
             return 1
 
-    logger.info("Snapshot %s is complete: %d files", snapshot, len(manifest["files"]))
+    logger.info("Snapshot %s is complete: %d files", snapshot, len(files))
     return 0
 
 

@@ -108,6 +108,7 @@ class DownloadResult:
     size_bytes: int
     sha256: str
     downloaded: bool  # False when the file already existed and was skipped
+    last_modified: datetime | None = None  # sent by the source; unknown after a skip
 
 
 class _Digests:
@@ -209,7 +210,9 @@ def _download_with_retry(
 
     for attempt in range(1, retry.max_attempts + 1):
         try:
-            digests = _stream_to_file(session, url, part, etag_file, timeout, chunk_size, resume)
+            digests, last_modified = _stream_to_file(
+                session, url, part, etag_file, timeout, chunk_size, resume
+            )
         except _TransientError as exc:
             if not resume:
                 part.unlink(missing_ok=True)
@@ -249,7 +252,14 @@ def _download_with_retry(
             part.replace(dest)
             etag_file.unlink(missing_ok=True)
             logger.info("Downloaded %s to %s (%d bytes)", url, dest, digests.size)
-            return DownloadResult(url, dest, digests.size, digests.sha256, downloaded=True)
+            return DownloadResult(
+                url,
+                dest,
+                digests.size,
+                digests.sha256,
+                downloaded=True,
+                last_modified=last_modified,
+            )
 
     raise AssertionError("unreachable: the last attempt either returns or raises")
 
@@ -319,8 +329,10 @@ def _stream_to_file(
     timeout: float,
     chunk_size: int,
     resume: bool,
-) -> _Digests:
-    """Write the body of ``url`` to ``part``; return the digests of the whole file.
+) -> tuple[_Digests, datetime | None]:
+    """Write the body of ``url`` to ``part``.
+
+    Return the digests of the whole file and its ``Last-Modified`` date, if sent.
 
     With ``resume``, continue from the bytes already in ``part`` when possible.
     """
@@ -340,6 +352,7 @@ def _stream_to_file(
     try:
         with session.get(url, stream=True, timeout=timeout, headers=headers) as response:
             status = response.status_code
+            last_modified = _parse_last_modified(response.headers.get("Last-Modified"))
             if status in RETRYABLE_STATUS_CODES:
                 raise _TransientError(
                     f"HTTP {status}",
@@ -352,7 +365,7 @@ def _stream_to_file(
                 start, total = _parse_content_range(response.headers.get("Content-Range"))
                 if status == 416 and total == done.size:
                     # No bytes left to send: the last run died just before the rename.
-                    return done
+                    return done, last_modified
                 if status == 416 or start != done.size:
                     etag_file.unlink()  # the next attempt starts over
                     raise _TransientError(f"HTTP {status}: cannot resume from byte {done.size}")
@@ -381,7 +394,17 @@ def _stream_to_file(
 
     if expected is not None and digests.size != expected:
         raise _TransientError(f"incomplete body: received {digests.size} of {expected} bytes")
-    return digests
+    return digests, last_modified
+
+
+def _parse_last_modified(value: str | None) -> datetime | None:
+    """Date in a ``Last-Modified`` header, None if it is missing or not a date."""
+    try:
+        moment = email.utils.parsedate_to_datetime(value or "")
+    except ValueError:
+        return None
+    # The header is always in GMT; "-0000" is the only form parsed without a time zone.
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _save_etag(response: requests.Response, etag_file: Path) -> None:

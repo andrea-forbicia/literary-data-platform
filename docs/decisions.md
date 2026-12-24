@@ -1049,3 +1049,33 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     the `Last-Modified` header (checked on ratings).
   - The SHA-256 is the one computed during the download: the command does not read the
     files again.
+
+## D40. Gutenberg raw files: in the object storage too, not on the local disk
+
+- **Status:** accepted (step 2.4, 2026-12-24)
+- **Context:** after step 2.3 the raw layer was in two places: Open Library in the object
+  storage, Gutenberg (the catalogue and 21 texts, 17 MB) in `$DATA_DIR/raw/`.
+- **Decision:** the object storage is the only raw layer. The Gutenberg downloads go through
+  `$DATA_DIR/downloads/gutenberg/<date>/`, are uploaded with the conditional write of D38,
+  and the local copy is deleted. `make gutenberg-manifest` closes the snapshot when the
+  catalogue and the text of every book in `rag_books.csv` are stored (D39). The staging
+  reads the files listed in the manifest and compares each with its SHA-256.
+- **Alternatives considered:**
+  - *Keep the local files and copy them to the object storage.* Little code, and phase 1
+    unchanged. Rejected: two copies that can diverge, with the staging still reading the
+    local one, so the copy in the object storage would be a backup that nobody reads.
+- **Consequences:**
+  - One layout and one manifest format for both sources (`raw_layer.py`). In phase 4 the
+    Airflow tasks need no shared folder to read `raw/`.
+  - `make gutenberg-staging` needs `make up`. It stops on the latest snapshot if that has no
+    manifest, instead of using an older one (same reason as the D24 update).
+  - The staging keeps the raw files in memory: fine for 17 MB, not for the Open Library
+    dumps, which Spark reads (step 2.7).
+  - A file already in `downloads/` for a past date is uploaded under that date. This is how
+    an upload that failed is completed, and how the snapshot of 2026-12-08 was moved without
+    code written only for it.
+  - The downloader now keeps the `Last-Modified` of the source. It was not kept on
+    2026-12-08, so it is null in the manifest of that snapshot, and also when a run uploads a
+    file downloaded by an earlier one.
+  - Later steps (chunks, tests) look for the latest *staged* texts, no longer for the raw
+    ones.

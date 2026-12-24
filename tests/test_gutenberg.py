@@ -1,4 +1,5 @@
 import gzip
+import hashlib
 import logging
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
@@ -10,12 +11,14 @@ import responses
 from literary_data_platform.ingestion import gutenberg
 from literary_data_platform.ingestion.gutenberg import (
     SnapshotDateError,
+    catalog_key,
     catalog_path,
     catalog_url,
     download_catalog,
     main,
     utc_today,
 )
+from literary_data_platform.raw_layer import file_names
 
 MIRROR = "https://mirror.example.org"
 URL = f"{MIRROR}/cache/epub/feeds/pg_catalog.csv.gz"
@@ -54,9 +57,10 @@ def test_catalog_url_with_or_without_trailing_slash(mirror):
     assert catalog_url(mirror) == URL
 
 
-def test_catalog_path_is_partitioned_by_source_and_date(tmp_path):
+def test_catalogue_is_partitioned_by_source_and_date(tmp_path):
+    assert catalog_key(SNAPSHOT) == "raw/gutenberg/2026-11-27/pg_catalog.csv.gz"
     assert catalog_path(tmp_path, SNAPSHOT) == (
-        tmp_path / "raw" / "gutenberg" / "2026-11-27" / "pg_catalog.csv.gz"
+        tmp_path / "downloads" / "gutenberg" / "2026-11-27" / "pg_catalog.csv.gz"
     )
 
 
@@ -84,13 +88,23 @@ def test_same_date_is_skipped_and_new_date_downloads_again(mocked, tmp_path):
     assert next_week.sha256 == again.sha256  # unchanged catalogue: identical copies (D12)
 
 
-def test_main_downloads_with_date_and_user_agent(mocked, tmp_path):
-    mocked.get(URL, body=BODY)
+@pytest.mark.integration
+def test_main_stores_the_catalogue_and_deletes_the_local_copy(
+    s3, gutenberg_bucket, s3_environ, mocked, tmp_path
+):
+    mocked.get(URL, body=BODY, headers={"Last-Modified": "Sun, 08 Nov 2026 03:04:05 GMT"})
 
-    exit_code = main(["--date", "2026-11-27"], env(tmp_path), today_is(SNAPSHOT))
+    exit_code = main(["--date", "2026-11-27"], env(tmp_path) | s3_environ, today_is(SNAPSHOT))
 
     assert exit_code == 0
-    assert catalog_path(tmp_path, SNAPSHOT).read_bytes() == BODY
+    stored = s3.get_object(Bucket=gutenberg_bucket, Key=catalog_key(SNAPSHOT))
+    assert stored["Body"].read() == BODY
+    assert stored["Metadata"] == {
+        "sha256": hashlib.sha256(BODY).hexdigest(),
+        "source-url": URL,
+        "source-last-modified": "2026-11-08T03:04:05Z",
+    }
+    assert not catalog_path(tmp_path, SNAPSHOT).exists()
     assert mocked.calls[0].request.headers["User-Agent"] == "literary-data-platform/test"
 
 
@@ -117,16 +131,19 @@ def test_main_fails_cleanly_when_data_dir_is_relative(mocked, tmp_path, caplog):
     assert len(mocked.calls) == 0
 
 
-def test_main_fails_cleanly_when_the_source_is_unavailable(mocked, tmp_path, caplog):
+@pytest.mark.integration
+def test_main_fails_cleanly_when_the_source_is_unavailable(
+    s3, gutenberg_bucket, s3_environ, mocked, tmp_path, caplog
+):
     # The main site's answer during maintenance: retrying would mean waiting 6 hours.
     mocked.get(URL, status=503, headers={"Retry-After": "21600"})
 
     with caplog.at_level(logging.ERROR):
-        exit_code = main(["--date", "2026-11-27"], env(tmp_path), today_is(SNAPSHOT))
+        exit_code = main(["--date", "2026-11-27"], env(tmp_path) | s3_environ, today_is(SNAPSHOT))
 
     assert exit_code == 1
     assert "21600" in caplog.text
-    assert not catalog_path(tmp_path, SNAPSHOT).exists()
+    assert file_names(s3, gutenberg_bucket, "gutenberg", SNAPSHOT) == set()
 
 
 def test_main_rejects_an_invalid_date(tmp_path):
@@ -136,14 +153,36 @@ def test_main_rejects_an_invalid_date(tmp_path):
     assert excinfo.value.code == 2  # argparse usage error
 
 
-def test_main_uses_today_when_no_date_is_given(mocked, tmp_path):
+@pytest.mark.integration
+def test_main_uses_today_and_a_second_run_asks_nothing(
+    s3, gutenberg_bucket, s3_environ, mocked, tmp_path
+):
     # What `make gutenberg-catalog` runs: no --date.
     mocked.get(URL, body=BODY)
+    environ = env(tmp_path) | s3_environ
 
-    exit_code = main([], env(tmp_path), today_is(SNAPSHOT))
+    assert main([], environ, today_is(SNAPSHOT)) == 0
+    assert main([], environ, today_is(SNAPSHOT)) == 0
+
+    assert file_names(s3, gutenberg_bucket, "gutenberg", SNAPSHOT) == {"pg_catalog.csv.gz"}
+    assert len(mocked.calls) == 1
+
+
+@pytest.mark.integration
+def test_main_uploads_a_past_file_that_is_waiting_on_the_disk(
+    s3, gutenberg_bucket, s3_environ, mocked, tmp_path
+):
+    # The upload of an earlier day failed: the file exists, only the mirror has moved on.
+    waiting = catalog_path(tmp_path, SNAPSHOT)
+    waiting.parent.mkdir(parents=True)
+    waiting.write_bytes(BODY)
+
+    exit_code = main(["--date", "2026-11-27"], env(tmp_path) | s3_environ, today_is(NEXT_WEEK))
 
     assert exit_code == 0
-    assert catalog_path(tmp_path, SNAPSHOT).exists()
+    stored = s3.get_object(Bucket=gutenberg_bucket, Key=catalog_key(SNAPSHOT))
+    assert stored["Body"].read() == BODY
+    assert len(mocked.calls) == 0
 
 
 @pytest.mark.parametrize("snapshot", [date(2026, 11, 1), date(2026, 12, 25)])
@@ -154,7 +193,7 @@ def test_date_other_than_today_without_a_file_is_refused(mocked, tmp_path, snaps
         download_catalog(session, MIRROR, tmp_path, snapshot, today=SNAPSHOT)
 
     assert len(mocked.calls) == 0
-    assert not (tmp_path / "raw").exists()
+    assert not (tmp_path / "downloads").exists()
 
 
 def test_past_date_with_a_stored_file_is_a_skip(mocked, tmp_path):
@@ -170,9 +209,10 @@ def test_past_date_with_a_stored_file_is_a_skip(mocked, tmp_path):
     assert len(mocked.calls) == 0
 
 
-def test_main_reports_a_refused_date_without_traceback(mocked, tmp_path, caplog):
+@pytest.mark.integration
+def test_main_reports_a_refused_date_without_traceback(s3_environ, mocked, tmp_path, caplog):
     with caplog.at_level(logging.ERROR):
-        exit_code = main(["--date", "2026-11-01"], env(tmp_path), today_is(SNAPSHOT))
+        exit_code = main(["--date", "2026-11-01"], env(tmp_path) | s3_environ, today_is(SNAPSHOT))
 
     assert exit_code == 1
     assert "2026-11-01" in caplog.text

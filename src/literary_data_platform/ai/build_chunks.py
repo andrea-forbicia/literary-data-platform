@@ -141,7 +141,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         "--date",
         type=date.fromisoformat,
         default=None,
-        help="snapshot date, YYYY-MM-DD (default: the latest snapshot with texts)",
+        help="snapshot date, YYYY-MM-DD (default: the latest snapshot with staged texts)",
     )
     args = parser.parse_args(argv)
 
