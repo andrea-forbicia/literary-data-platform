@@ -23,7 +23,7 @@ The numbers are indicative (2026 snapshot): measure the real values and record t
 
 **Project Gutenberg catalogue (checked on 2026-11-27, measured on 2026-12-08)**
 - The PGLAF mirror answers: `https://gutenberg.pglaf.org/cache/epub/feeds/`. It holds `pg_catalog.csv.gz` (5,602,458 bytes, `Last-Modified` 2026-11-08), `pg_catalog.csv` (21 MB), `rdf-files.tar.bz2` (127 MB, 2026-11-15), the MARC files and `txt-files.tar.zip` (11 GB). It supports range requests (`Accept-Ranges: bytes`) and returns an `ETag`.
-- Slice 1 uses only the CSV (D11).
+- Phase 1 uses only the CSV (D11).
 - CSV columns: `Text#`, `Type`, `Issued`, `Title`, `Language`, `Authors`, `Subjects`, `LoCC`, `Bookshelves`.
 - Peculiarities seen in the first rows:
   - some quoted fields contain a line break (the title of book 2 spans two lines), so the file must be read with a CSV parser, never line by line;
@@ -33,19 +33,26 @@ The numbers are indicative (2026 snapshot): measure the real values and record t
 - Measured on the snapshot of 2026-12-08 (details in `docs/metrics.md`): 79,769 records in 91,015 physical lines, 10,943 titles with a line break, 7 values of `Type` (not only `Text`), 165 records without authors.
 - The same title can have several editions, and some books are also split into parts (for example Twain's novels): the choice of edition is D15.
 
+**Project Gutenberg texts (downloaded on 2026-12-08)**
+- The mirror has two collections (*Mirroring How-To*): the main one, "manually curated", in folders built from the digits of the ID (`1/3/4/1342/`, `9/98/`, `0/1/`), and the generated one (`cache/epub/<id>/`), rebuilt by a converter. The project uses the main one (D17).
+- File names: `<id>-0.txt` for 19 of the 21 books, `<id>-8.txt` for 8602 and 8954 (8602 also has `8602.txt`).
+- Encoding, checked on the bytes: every `-0.txt` is valid UTF-8; the two `-8.txt` files are not. In 8954 the byte `0x97` appears: in Latin-1 it is an invisible control character, in Windows-1252 it is the em dash `—`. So the `-8` files must be decoded as Windows-1252, not as Latin-1: with Latin-1 the dashes would silently become control characters. To confirm in staging (step 1.4).
+- Other differences between files: 5 start with a UTF-8 byte order mark (BOM), 9 use Windows line endings (CRLF). All 21 have the `*** START` and `*** END` markers that delimit the book (step 1.4.2).
+- Files that are not data: next to every text, and next to the catalogue, the downloader leaves an empty `<name>.lock` (D10). It is created before the request, so a name tried and not found has one too: `8602-0.txt.lock` and `8954-0.txt.lock` exist although the mirror answered 404 for those names. They are kept on purpose and must not be deleted while a download may run. Readers of `raw/` ask for a file by its name or read `*.txt` (tested), never every file of a folder.
+
 **Consequences for the transformation**
 - A `.gz` file is not splittable: Spark reads it in a single partition. Right after reading, an explicit repartition and the conversion to Parquet are needed.
 
 **Use in the project**
-- **Project Gutenberg:** full texts for the RAG, and metadata to link the books to the Open Library catalogue. It is the first source (slice 1).
-- **Open Library:** tabular data for the catalogue (authors, works, editions) and for analyses of ratings and reading (slice 2). The reading log and the ratings can feed a simulated stream, only if there is time left after slice 4.
-- **Linking the sources:** match each Gutenberg book to the corresponding Open Library work by title and author (entity resolution with approximate matching, slice 3). It is the most demanding part and the most interesting one to talk about. It must be measured with two numbers:
+- **Project Gutenberg:** full texts for the RAG, and metadata to link the books to the Open Library catalogue. It is the first source (phase 1).
+- **Open Library:** tabular data for the catalogue (authors, works, editions) and for analyses of ratings and reading (phase 2). The reading log and the ratings can feed a simulated stream, only if there is time left (phase 7).
+- **Linking the sources:** match each Gutenberg book to the corresponding Open Library work by title and author (entity resolution with approximate matching, phase 3). It is the most demanding part and the most interesting one to talk about. It must be measured with two numbers:
   - **Precision:** the share of the matches found that are correct (checked by hand on a sample).
   - **Recall:** the share of the Gutenberg books that have a corresponding work in Open Library and were actually matched. The books left without a match, although their work exists, are what recall misses.
   - A rule is also needed for when a book matches several works, because Open Library contains many duplicates.
 
 **Subset strategy**
-1. Slice 1: only Gutenberg, the catalogue and about 20 texts.
-2. Slice 2: Open Library authors and works, filtered by language or genre.
+1. Phase 1: only Gutenberg, the catalogue and about 20 texts.
+2. Phase 2: Open Library authors and works, filtered by language or genre.
 3. Then: editions, ratings and reading log, and a few hundred Gutenberg books.
 4. Finally: a larger volume through backfills, only if the PC can handle it (see the resource budget in `CLAUDE.md`).

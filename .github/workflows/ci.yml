@@ -18,6 +18,35 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    # PostgreSQL with pgvector for the integration tests (D33): the same image as
+    # compose.yaml. A throwaway database of this job only, so the password is not a
+    # secret. The health check makes the job wait until the server accepts connections.
+    services:
+      postgres:
+        image: pgvector/pgvector:1.0.0-pg18
+        env:
+          POSTGRES_USER: literary
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: literary
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U literary -d literary"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    # Read by the tests (tests/conftest.py). REQUIRE_POSTGRES=1: an unreachable server
+    # fails the tests instead of skipping them, so the check cannot pass by silence.
+    env:
+      POSTGRES_USER: literary
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_DB: literary
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      REQUIRE_POSTGRES: "1"
+
     steps:
       - uses: actions/checkout@v7.0.1
 

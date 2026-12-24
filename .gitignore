@@ -221,3 +221,6 @@ __marimo__/
 
 # Local data lake (raw files and later layers): never committed.
 /data/
+
+# Git worktrees created by Claude Code for its sessions: local checkouts, never committed.
+/.claude/worktrees/

@@ -83,3 +83,21 @@ def test_relative_path_is_an_error(value):
     # Airflow worker, would write to another place without any warning.
     with pytest.raises(InvalidSettingError, match="absolute"):
         require_path("DATA_DIR", {"DATA_DIR": value})
+
+
+def test_postgres_conninfo_quotes_values_and_requires_every_setting():
+    from psycopg.conninfo import conninfo_to_dict
+
+    from literary_data_platform.config import postgres_conninfo
+
+    environ = {
+        "POSTGRES_HOST": "127.0.0.1",
+        "POSTGRES_PORT": "5432",
+        "POSTGRES_USER": "literary",
+        "POSTGRES_PASSWORD": "it's a secret",  # a quote and spaces
+        "POSTGRES_DB": "literary",
+    }
+    assert conninfo_to_dict(postgres_conninfo(environ))["password"] == "it's a secret"
+    del environ["POSTGRES_DB"]
+    with pytest.raises(MissingSettingError, match="POSTGRES_DB"):
+        postgres_conninfo(environ)

@@ -13,6 +13,7 @@ from responses.registries import OrderedRegistry
 from literary_data_platform.ingestion import download
 from literary_data_platform.ingestion.download import (
     DownloadError,
+    NotFoundError,
     RetryPolicy,
     SourceUnavailableError,
     download_file,
@@ -128,12 +129,24 @@ def test_gives_up_after_max_attempts(mocked, waits, tmp_path):
 def test_does_not_retry_not_found(mocked, waits, tmp_path):
     mocked.get(URL, status=404)
 
-    with pytest.raises(DownloadError, match="404") as excinfo:
+    with pytest.raises(NotFoundError, match="404") as excinfo:
         fetch(tmp_path / "book.txt", waits)
 
     assert not isinstance(excinfo.value, SourceUnavailableError)
     assert len(mocked.calls) == 1
     assert names(tmp_path) == ["book.txt.lock"]
+
+
+def test_other_permanent_errors_are_not_not_found(mocked, waits, tmp_path):
+    # Only a 404 means "this file does not exist": a 403 must not look like one,
+    # or a caller trying other file names would hide a real problem.
+    mocked.get(URL, status=403)
+
+    with pytest.raises(DownloadError, match="403") as excinfo:
+        fetch(tmp_path / "book.txt", waits)
+
+    assert not isinstance(excinfo.value, NotFoundError)
+    assert len(mocked.calls) == 1
 
 
 def test_retries_connection_error(mocked, waits, tmp_path):

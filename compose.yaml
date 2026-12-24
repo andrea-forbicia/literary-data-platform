@@ -1,0 +1,37 @@
+# Local services of the platform. Start with `make up`, stop with `make down`.
+# Values come from .env (copy .env.example): Compose reads it for the ${...} below.
+name: literary-data-platform
+
+services:
+  postgres:
+    # pgvector 1.0.0 on PostgreSQL 18 (decisions D22 and D23). Pinned tag: an update
+    # is a deliberate change, never a surprise on the next pull.
+    image: pgvector/pgvector:1.0.0-pg18
+    environment:
+      # Used only when the data volume is empty (first start): they create the
+      # superuser and the database. Changing them later changes nothing.
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    ports:
+      # Bound to 127.0.0.1: reachable from this machine only, not from the network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Since PostgreSQL 18 the image keeps its data in /var/lib/postgresql/18/docker,
+      # so the volume is mounted one level up, on /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+      # Scripts run once, in name order, when the data volume is empty.
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Healthy when the server accepts connections; `make up` waits for it.
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  # Named volume: the data survives `docker compose down` and is removed only by
+  # `docker compose down -v` or `docker volume rm` (both need explicit confirmation).
+  postgres-data:

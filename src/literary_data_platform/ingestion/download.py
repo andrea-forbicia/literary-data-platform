@@ -58,6 +58,10 @@ class SourceUnavailableError(DownloadError):
     """The source is temporarily unavailable: the download can be tried again later."""
 
 
+class NotFoundError(DownloadError):
+    """The source answered HTTP 404: the file does not exist there. Not retried."""
+
+
 class _TransientError(Exception):
     """A failure that is worth retrying, with the wait asked by the server, if any."""
 
@@ -121,7 +125,8 @@ def download_file(
     Raises:
         SourceUnavailableError: the source kept failing with transient errors, or asked
             to wait longer than ``retry.max_retry_after``.
-        DownloadError: a permanent failure, such as HTTP 404; it is not retried.
+        NotFoundError: the source answered HTTP 404; it is not retried.
+        DownloadError: any other permanent failure, such as HTTP 403; not retried.
     """
     retry = retry or RetryPolicy()
 
@@ -244,6 +249,8 @@ def _stream_to_file(
                     f"HTTP {response.status_code}",
                     parse_retry_after(response.headers.get("Retry-After")),
                 )
+            if response.status_code == 404:
+                raise NotFoundError(f"{url}: HTTP 404, the file does not exist")
             if response.status_code != 200:
                 raise DownloadError(f"{url}: HTTP {response.status_code}, not retrying")
 

@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test gutenberg-catalog
+.PHONY: setup lint format test up down gutenberg-catalog gutenberg-texts gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -25,6 +25,55 @@ format:
 test:
 	uv run pytest
 
+## Start the local services (PostgreSQL) and wait until they are healthy.
+up:
+	docker compose up -d --wait
+
+## Stop and remove the containers; the data volume is kept.
+down:
+	docker compose down
+
 ## Download the Project Gutenberg catalogue into $DATA_DIR/raw/gutenberg/<today>/.
 gutenberg-catalog:
 	uv run python -m literary_data_platform.ingestion.gutenberg
+
+## Download the texts of the RAG books into $DATA_DIR/raw/gutenberg/<today>/texts/.
+gutenberg-texts:
+	uv run python -m literary_data_platform.ingestion.gutenberg_texts
+
+## Stage the latest raw Gutenberg catalogue and texts into $DATA_DIR/staging/gutenberg/<date>/ (Parquet).
+gutenberg-staging:
+	uv run python -m literary_data_platform.transform.gutenberg_catalog
+	uv run python -m literary_data_platform.transform.gutenberg_texts
+
+## Load the latest Gutenberg staging snapshot into the PostgreSQL staging schema (needs make up).
+gutenberg-load:
+	uv run python -m literary_data_platform.transform.load_gutenberg
+
+## Split the RAG books into chapters and chunks (both strategies) into $DATA_DIR/rag/gutenberg/<date>/.
+rag-chunks:
+	uv run python -m literary_data_platform.ai.build_chunks
+
+## Embed the RAG chunks (GPU if available) into $DATA_DIR/rag/gutenberg/<date>/embeddings.parquet.
+rag-embeddings:
+	uv run python -m literary_data_platform.ai.embed_chunks
+
+## Load chunks and embeddings into rag.chunks with HNSW indexes (needs make up and make gutenberg-load).
+rag-load:
+	uv run python -m literary_data_platform.ai.load_rag
+
+## Evaluate the retrieval on the hand-written questions (needs make rag-load).
+rag-eval:
+	uv run python -m literary_data_platform.ai.evaluate_retrieval
+
+## Answer a question with the RAG: make rag-ask Q="What does Darcy say about Elizabeth?"
+# Q is read by the shell from the environment ("$$Q"): with "$(Q)" Make would paste
+# the text into the command, and quotes or backticks would break it or run as
+# commands. Make also expands a variable when it exports it, so "$HOME" in a question
+# would arrive as "OME" and "$(shell ...)" would run: $(value Q) keeps the text as
+# typed, override wins over the command line, and export passes it to the shell.
+override Q := $(value Q)
+export Q
+rag-ask:
+	@test -n "$$Q" || { echo 'usage: make rag-ask Q="your question"' >&2; exit 2; }
+	uv run python -m literary_data_platform.ai.rag "$$Q"
