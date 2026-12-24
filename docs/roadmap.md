@@ -66,9 +66,9 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
 - [x] 2.1 Document Open Library: dump schema, licence, update frequency, terms of use. Check the open points of `docs/dataset.md`: TSV format of the dumps, time of day in ratings and reading log, size of the editions dump.
 - [x] 2.2 Start the object storage with an S3 API (SeaweedFS: D35) with Docker Compose and create the data lake bucket.
 - [ ] 2.3 Download the Open Library dumps (authors and works first, then editions, ratings, reading log):
-  - [ ] 2.3.1 Streaming download of the large files, without loading them all in memory.
-  - [ ] 2.3.2 Retry, logging and file integrity check.
-  - [ ] 2.3.3 Resume the download if it stops halfway.
+  - [x] 2.3.1 Streaming download of the large files, without loading them all in memory.
+  - [x] 2.3.2 Retry, logging and file integrity check.
+  - [x] 2.3.3 Resume the download if it stops halfway.
 - [ ] 2.4 Store everything in `raw/` as it arrives, partitioned by source and snapshot date (for example `raw/openlibrary/2026-11/`, `raw/gutenberg/2026-12-08/`), with one manifest per snapshot (SHA-256, source `Last-Modified`: D12).
 - [ ] 2.5 Handle the error cases:
   - [ ] 2.5.1 Source unavailable.

@@ -423,3 +423,32 @@ downloading the files. Record counts will be measured after the download.
 | ratings | 9,543,143 bytes |
 | reading log | 128,147,516 bytes |
 | Total | 17,793,657,230 bytes |
+
+## Open Library raw layer (step 2.3)
+
+Measured on 2026-12-24 on snapshot 2026-11-30, after `make openlibrary-dumps`. Each object
+was read back from the bucket: SHA-1 equal to the one declared by archive.org, SHA-256 equal
+to the one in the object metadata, the same number of columns on every row.
+
+| Dump | Rows | Columns | Uncompressed size |
+| --- | --- | --- | --- |
+| authors | 15,635,340 | 5 | 6,049,048,147 bytes |
+| works | 42,129,289 | 5 | 23,962,307,068 bytes |
+| ratings | 1,080,014 | 4 | not measured |
+| reading log | 13,503,908 | 4 | 744,916,931 bytes |
+
+- Editions not downloaded yet.
+- Download speed of archive.org varies a lot: works 2.1 MB/s (32 minutes, one connection),
+  reading log 4.0 MB/s. One connection of the authors download averaged about 0.10 MB/s for
+  over an hour; after stopping it and resuming, the last 275 MB came at 1.8 MB/s.
+- The 30-second timeout does not catch a connection that slow, because some bytes keep
+  arriving.
+- Authors was interrupted twice and resumed from bytes 110,100,480 and 517,996,544; the SHA-1
+  of the whole file is right.
+- Upload to SeaweedFS (same machine): works 19 s, authors 3 s.
+- Rows without an edition (`\N`): ratings 476,347 (44%), reading log 5,198,553 (38%). Both
+  link to the work.
+- Ratings from 2018-05-05 to 2026-11-30: 5 stars 296,464, 4 stars 600,241, 3 stars 112,076,
+  2 stars 36,142, 1 star 35,091.
+- Reading log from 2017-10-27 to 2026-11-30: `Want to Read` 11,118,306, `Already Read`
+  1,726,297, `Currently Reading` 655,018, `Stopped Reading` 4,287.
