@@ -169,6 +169,20 @@ def count_rows(connection: psycopg.Connection[Any]) -> dict[str, int]:
     return counts
 
 
+def rag_needs_reload(connection: psycopg.Connection[Any]) -> bool:
+    """Whether ``rag.chunks`` exists without its foreign key to the staging texts.
+
+    The DDL drops the staging tables with CASCADE, which also drops that foreign key:
+    from then on nothing guarantees that the chunks match the books and texts loaded.
+    """
+    row = connection.execute(
+        "SELECT to_regclass('rag.chunks') IS NOT NULL AND NOT EXISTS ("
+        "SELECT 1 FROM pg_constraint "
+        "WHERE conrelid = to_regclass('rag.chunks') AND contype = 'f')"
+    ).fetchone()
+    return bool(row and row[0])
+
+
 def latest_staging_snapshot(data_dir: Path) -> date:
     """The most recent staging snapshot date with at least one Parquet file.
 
@@ -221,6 +235,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         with psycopg.connect(conninfo) as connection:
             load_tables(connection, tables)
             counts = count_rows(connection)
+            rag_is_stale = rag_needs_reload(connection)
     except (LoadError, psycopg.Error) as exc:
         logger.error("Load failed, nothing changed in the database: %s", exc)
         return 1
@@ -228,6 +243,11 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     for table, count in counts.items():
         logger.info("%s.%s: %d rows", SCHEMA, table, count)
     logger.info("Snapshot %s loaded in %.1f s", snapshot, time.perf_counter() - started)
+    if rag_is_stale:
+        logger.warning(
+            "The RAG chunks in the database are no longer tied to these texts: run make "
+            "rag-load (after make rag-chunks and make rag-embeddings if the texts are new)"
+        )
     return 0
 
 

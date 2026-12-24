@@ -29,6 +29,7 @@ from literary_data_platform.transform.load_gutenberg import (
     latest_staging_snapshot,
     load_tables,
     main,
+    rag_needs_reload,
     read_ddl,
     read_staging,
     rows,
@@ -255,3 +256,18 @@ def test_top_english_authors_counts_a_bilingual_book_once(test_db, tmp_path):
         ("Aesop", -620, -564, 1),
         ("Jefferson, Thomas", 1743, 1826, 1),
     ]
+
+
+@pytest.mark.integration
+def test_a_reload_of_the_staging_reports_the_rag_as_stale(test_db, tmp_path):
+    tables = staging_tables(tmp_path)
+    with psycopg.connect(test_db) as connection:
+        load_tables(connection, tables)
+        assert not rag_needs_reload(connection)  # no RAG yet: nothing to reload
+        connection.execute("CREATE SCHEMA rag")
+        connection.execute(
+            "CREATE TABLE rag.chunks (ebook_id integer REFERENCES staging.gutenberg_texts)"
+        )
+        assert not rag_needs_reload(connection)
+        load_tables(connection, tables)  # CASCADE drops the foreign key
+        assert rag_needs_reload(connection)
