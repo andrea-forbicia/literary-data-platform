@@ -13,8 +13,10 @@ Metrics, averaged over the questions:
   in the first 10. It rewards putting the right chunk first rather than fifth.
 
 With about 30 questions one question is about 3 percentage points: small differences
-are noise. Results per question go to ``retrieval_eval.csv`` in the RAG folder, the
-summary to the log. Run it with ``make rag-eval`` (after ``make rag-load``).
+are noise. Results per question go to ``retrieval_eval.csv`` in the RAG folder of the
+snapshot loaded in the database (``rag.load_info``, D34), because those are the chunks
+evaluated, whatever newer snapshot is on disk. The summary goes to the log.
+Run it with ``make rag-eval`` (after ``make rag-load``).
 """
 
 from __future__ import annotations
@@ -25,7 +27,6 @@ import io
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
 from importlib import resources
 
 import pandas as pd
@@ -33,7 +34,7 @@ import psycopg
 
 from literary_data_platform.ai.build_chunks import rag_dir
 from literary_data_platform.ai.chunking import STRATEGIES
-from literary_data_platform.ai.embed_chunks import latest_chunks_snapshot
+from literary_data_platform.ai.load_rag import check_embedding_model, read_load_info
 from literary_data_platform.ai.retrieval import Filters, Hit, encode_questions, retrieve
 from literary_data_platform.config import (
     SettingError,
@@ -42,7 +43,7 @@ from literary_data_platform.config import (
     require_env,
     require_path,
 )
-from literary_data_platform.transform.gutenberg_catalog import StagingError
+from literary_data_platform.transform.load_gutenberg import LoadError
 
 logger = logging.getLogger(__name__)
 
@@ -146,30 +147,32 @@ def evaluate(connection: psycopg.Connection, model, questions: Sequence[Question
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
     """Command line entry point. Returns 0 on success, 1 on error."""
     parser = argparse.ArgumentParser(description="Evaluate the RAG retrieval.")
-    parser.add_argument("--date", type=date.fromisoformat, default=None)
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     try:
         data_dir = require_path("DATA_DIR", environ)
         conninfo = postgres_conninfo(environ)
         model_name = require_env("EMBEDDING_MODEL", environ)
-        snapshot = args.date or latest_chunks_snapshot(data_dir)
-    except (SettingError, StagingError) as exc:
+    except SettingError as exc:
         logger.error("%s", exc)
         return 1
 
-    import torch
-    from sentence_transformers import SentenceTransformer
-
-    model = SentenceTransformer(model_name, device="cuda" if torch.cuda.is_available() else "cpu")
     questions = read_questions()
     try:
         with psycopg.connect(conninfo) as connection:
+            info = read_load_info(connection)
+            check_embedding_model(info, model_name)
+
+            import torch  # slow imports: after the check
+            from sentence_transformers import SentenceTransformer
+
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            model = SentenceTransformer(model_name, device=device)
             results = evaluate(connection, model, questions)
-    except psycopg.Error as exc:
+    except (LoadError, psycopg.Error) as exc:
         logger.error("Evaluation failed: %s", exc)
         return 1
 
-    path = rag_dir(data_dir, snapshot) / "retrieval_eval.csv"
+    path = rag_dir(data_dir, info.snapshot) / "retrieval_eval.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     results.to_csv(path, index=False)
     summary = summarize(results)

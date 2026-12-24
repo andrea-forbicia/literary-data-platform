@@ -7,6 +7,8 @@ import pandas as pd
 import psycopg
 import pytest
 
+from literary_data_platform.ai import evaluate_retrieval
+from literary_data_platform.ai.build_chunks import rag_dir
 from literary_data_platform.ai.chapters import find_chapters, read_chapter_rules
 from literary_data_platform.ai.evaluate_retrieval import (
     Question,
@@ -229,3 +231,22 @@ def test_retrieve_rejects_an_unknown_strategy_or_k_below_one():
         retrieve(None, [0.0], "sentence")
     with pytest.raises(ValueError, match="k must be"):
         retrieve(None, [0.0], "fixed", k=0)
+
+
+@pytest.mark.integration
+def test_the_evaluation_is_filed_under_the_loaded_snapshot(test_db, tmp_path, monkeypatch):
+    # The database holds 2026-12-08; a newer snapshot was chunked but never loaded.
+    load_three_books(test_db, tmp_path)
+    newer = rag_dir(tmp_path, date(2026, 12, 20))
+    newer.mkdir(parents=True)
+    (newer / "chunks.parquet").write_bytes(b"not loaded")
+    results = pd.DataFrame(
+        {"strategy": ["fixed"], "prefix": [True], "filter": ["none"], "rank": [1.0]}
+    )
+    monkeypatch.setattr(evaluate_retrieval, "evaluate", lambda *args: results)
+    monkeypatch.setattr("sentence_transformers.SentenceTransformer", lambda *a, **k: None)
+    monkeypatch.setattr(evaluate_retrieval, "postgres_conninfo", lambda environ: test_db)
+    environ = {"DATA_DIR": str(tmp_path), "EMBEDDING_MODEL": "fake", "HNSW_EF_SEARCH": "40"}
+    assert evaluate_retrieval.main([], environ=environ) == 0
+    assert (rag_dir(tmp_path, date(2026, 12, 8)) / "retrieval_eval.csv").is_file()
+    assert not (newer / "retrieval_eval.csv").exists()
