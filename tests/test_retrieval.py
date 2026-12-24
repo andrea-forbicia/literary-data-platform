@@ -210,6 +210,15 @@ def test_filters_keep_k_rows_from_the_matching_books_only(test_db, tmp_path, fil
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("author", ["%", "_", "aus%en", "\\"])
+def test_wildcards_in_the_author_filter_match_only_themselves(test_db, tmp_path, author):
+    vectors = load_three_books(test_db, tmp_path)
+    with psycopg.connect(test_db) as connection:
+        filters = Filters(author=author)
+        assert retrieve(connection, vectors[0], "paragraph", k=5, filters=filters) == []
+
+
+@pytest.mark.integration
 def test_the_author_cited_is_the_first_with_role_author(test_db, tmp_path):
     # Book 3 lists its illustrator first: the citation names the author, as the author
     # filter does, not the first contributor.

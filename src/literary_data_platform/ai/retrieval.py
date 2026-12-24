@@ -69,6 +69,11 @@ def encode_questions(model: Any, questions: Sequence[str], use_prefix: bool = Tr
     return model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
 
 
+def _like_literal(text: str) -> str:
+    """``text`` with the LIKE wildcards escaped, so that they match only themselves."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _filter_sql(filters: Filters) -> tuple[sql.Composable, dict[str, Any]]:
     clauses: list[sql.Composable] = []
     params: dict[str, Any] = {}
@@ -81,10 +86,10 @@ def _filter_sql(filters: Filters) -> tuple[sql.Composable, dict[str, Any]]:
                 "EXISTS (SELECT 1 FROM staging.gutenberg_book_authors ba "
                 "JOIN staging.gutenberg_authors a USING (author_key) "
                 "WHERE ba.ebook_id = c.ebook_id AND ba.role = 'Author' "
-                "AND a.name ILIKE %(author)s)"
+                "AND a.name ILIKE %(author)s ESCAPE '\\')"
             )
         )
-        params["author"] = f"%{filters.author}%"
+        params["author"] = f"%{_like_literal(filters.author)}%"
     if filters.language:
         clauses.append(
             sql.SQL(
