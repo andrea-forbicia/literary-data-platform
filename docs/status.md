@@ -41,7 +41,7 @@ Update this file at the end of every session.
   - `HNSW_EF_SEARCH` and `GUTENBERG_DELAY_SECONDS` are settings (add them to an existing `.env`); `CLAUDE.md` says which constants may stay in code.
   - Checked on the real data: staging and RAG reloaded, `paragraph` evaluation identical, one `fixed` question moved (random HNSW build).
   - Approved by fabdendev on 2026-12-24 at `c8ca874`, CI green (284 passed, 23 `data` tests skipped).
-- **Working rules (2026-12-24):** the user runs the commands and Claude explains them one step at a time; no more quiz at the end of a phase, the study notes are enough (`CLAUDE.md`, rule 9).
+- **Working rules (2026-12-24):** the user runs the commands and Claude explains them one step at a time; Claude handles git, except merges, which the user does; no more quiz at the end of a phase, the study notes are enough (`CLAUDE.md`, rule 9).
 - **Next step:** merge PR #13 with a merge commit (D16), then open `phase-2` from `main`.
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
