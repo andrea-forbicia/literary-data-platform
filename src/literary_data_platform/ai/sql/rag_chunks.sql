@@ -28,3 +28,16 @@ CREATE TABLE rag.chunks (
     PRIMARY KEY (strategy, ebook_id, chapter_number, chunk_index),
     CHECK (start_char < end_char)
 );
+
+-- What the table above holds, in one row (D34): the RAG snapshot and the embedding
+-- model. Readers check the model before comparing vectors, and the evaluation files its
+-- results under this snapshot. Written in the load transaction, so it always matches
+-- the chunks. The primary key can only be true: a second row is impossible.
+DROP TABLE IF EXISTS rag.load_info;
+
+CREATE TABLE rag.load_info (
+    only_row  boolean     PRIMARY KEY DEFAULT true CHECK (only_row),
+    snapshot  date        NOT NULL,           -- folder of chunks.parquet: rag/gutenberg/<date>
+    model     text        NOT NULL,           -- embedding model of every chunk
+    loaded_at timestamptz NOT NULL DEFAULT now()
+);

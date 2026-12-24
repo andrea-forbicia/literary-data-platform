@@ -7,6 +7,11 @@ with the HNSW indexes of ``sql/rag_indexes.sql`` (decision D29).
 Everything happens in one transaction: recreate the table, COPY the rows, build the
 indexes, ``ANALYZE``. A failure rolls back to the previous table.
 
+The same transaction writes ``rag.load_info`` (D34), one row with the snapshot and the
+embedding model loaded. ``read_load_info`` and ``check_embedding_model`` let the readers
+refuse a question embedded with another model: a different model with 384 dimensions
+fits the column and gives meaningless distances, with no error from the database.
+
 ``rag.chunks`` references ``staging.gutenberg_texts``: load the staging first
 (``make gutenberg-load``). Reloading the staging drops its tables with CASCADE, which
 also drops this foreign key, so reload the RAG after it.
@@ -82,23 +87,71 @@ def join_chunks_and_embeddings(chunks: pd.DataFrame, embeddings: pd.DataFrame) -
     return merged
 
 
-def load_rag(connection: psycopg.Connection[Any], table: pd.DataFrame) -> float:
+def load_rag(connection: psycopg.Connection[Any], table: pd.DataFrame, snapshot: date) -> float:
     """Recreate ``rag.chunks``, COPY ``table`` and build the indexes, in one transaction.
+
+    ``snapshot`` is the date of the RAG folder ``table`` comes from: it is recorded in
+    ``rag.load_info`` with the embedding model.
 
     Returns the seconds spent building the HNSW indexes.
 
     Raises:
-        LoadError: the columns do not match the table.
+        LoadError: the columns do not match the table, or the vectors do not all come
+            from one model.
         psycopg.Error: the database rejected the load. Nothing changed.
     """
+    models = sorted(table["model"].unique())
+    if len(models) != 1:
+        raise LoadError(f"the chunks must be embedded with exactly one model, found {models}")
     with connection.transaction(), connection.cursor() as cursor:
         cursor.execute(read_sql("rag_chunks.sql"))
         copy_table(cursor, TABLE, table, schema=SCHEMA)
         started = time.perf_counter()
         cursor.execute(read_sql("rag_indexes.sql"))
         index_seconds = time.perf_counter() - started
+        cursor.execute(
+            "INSERT INTO rag.load_info (snapshot, model) VALUES (%s, %s)", (snapshot, models[0])
+        )
         cursor.execute("ANALYZE rag.chunks")
     return index_seconds
+
+
+@dataclass(frozen=True)
+class LoadInfo:
+    """What ``rag.chunks`` holds, from ``rag.load_info``."""
+
+    snapshot: date
+    model: str
+
+
+def read_load_info(connection: psycopg.Connection[Any]) -> LoadInfo:
+    """Snapshot and embedding model of the chunks in the database.
+
+    Raises:
+        LoadError: the RAG was never loaded, or by a version without ``rag.load_info``.
+    """
+    try:
+        with connection.transaction():
+            row = connection.execute("SELECT snapshot, model FROM rag.load_info").fetchone()
+    except (psycopg.errors.UndefinedTable, psycopg.errors.InvalidSchemaName):
+        row = None
+    if row is None:
+        raise LoadError("the database does not say which RAG chunks it holds: run make rag-load")
+    return LoadInfo(*row)
+
+
+def check_embedding_model(info: LoadInfo, model_name: str) -> None:
+    """Refuse to compare questions with chunks embedded by another model.
+
+    Raises:
+        LoadError: ``model_name`` is not the model of the loaded chunks.
+    """
+    if info.model != model_name:
+        raise LoadError(
+            f"EMBEDDING_MODEL is {model_name}, but the chunks in the database were embedded "
+            f"with {info.model}: use that model, or run make rag-chunks, make rag-embeddings "
+            "and make rag-load"
+        )
 
 
 @dataclass(frozen=True)
@@ -227,7 +280,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     started = time.perf_counter()
     try:
         with psycopg.connect(conninfo) as connection:
-            index_seconds = load_rag(connection, table)
+            index_seconds = load_rag(connection, table, snapshot)
             logger.info(
                 "rag.chunks: %d rows loaded in %.1f s (HNSW indexes %.1f s)",
                 len(table),

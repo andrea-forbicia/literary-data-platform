@@ -171,7 +171,7 @@ def load_three_books(conninfo: str, tmp_path) -> np.ndarray:
     embeddings = key.assign(model="fake", embedding=list(vectors))
     with psycopg.connect(conninfo) as connection:
         load_tables(connection, tables)
-        load_rag(connection, join_chunks_and_embeddings(chunks, embeddings))
+        load_rag(connection, join_chunks_and_embeddings(chunks, embeddings), date(2026, 12, 8))
     return vectors
 
 

@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import numpy as np
 import pytest
@@ -6,6 +7,7 @@ import requests
 import responses
 
 from literary_data_platform.ai import rag
+from literary_data_platform.ai.load_rag import LoadInfo
 from literary_data_platform.ai.rag import (
     NO_ANSWER,
     Answer,
@@ -212,3 +214,34 @@ def test_llm_settings_read_the_environment():
     assert (settings.num_ctx, settings.timeout) == (4096, 120.0)
     with pytest.raises(SettingError, match="LLM_MODEL"):
         llm_settings({k: v for k, v in environ.items() if k != "LLM_MODEL"})
+
+
+def test_main_refuses_another_embedding_model_before_loading_it(monkeypatch, caplog):
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(rag.psycopg, "connect", lambda conninfo: Connection())
+    monkeypatch.setattr(
+        rag, "read_load_info", lambda connection: LoadInfo(date(2026, 12, 8), "BAAI/bge-small")
+    )
+    environ = {
+        "POSTGRES_HOST": "h",
+        "POSTGRES_PORT": "5432",
+        "POSTGRES_USER": "u",
+        "POSTGRES_PASSWORD": "p",
+        "POSTGRES_DB": "d",
+        "OLLAMA_URL": "http://ollama.test",
+        "LLM_MODEL": "llama3.1:8b",
+        "LLM_TEMPERATURE": "0",
+        "LLM_NUM_CTX": "4096",
+        "LLM_TIMEOUT": "5",
+        "RAG_TOP_K": "5",
+        "HNSW_EF_SEARCH": "40",
+        "EMBEDDING_MODEL": "another/model",
+    }
+    assert rag.main(["Q?"], environ=environ) == 1
+    assert "EMBEDDING_MODEL is another/model" in caplog.text

@@ -1,6 +1,7 @@
 """Retrieve the chunks closest to a question, with metadata filters (step 1.8.5).
 
-The question is embedded with the same model as the chunks (D3), normalised, and
+The question must be embedded with the same model as the chunks (D3): the commands check
+it against ``rag.load_info`` before retrieving (D34). Its vector is normalised and
 compared with the chunk vectors of one chunking strategy in ``rag.chunks`` by cosine
 distance (``<=>``), through the HNSW index of that strategy (D29).
 

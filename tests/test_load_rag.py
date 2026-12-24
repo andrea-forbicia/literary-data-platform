@@ -7,9 +7,12 @@ import psycopg
 import pytest
 
 from literary_data_platform.ai.load_rag import (
+    LoadInfo,
+    check_embedding_model,
     join_chunks_and_embeddings,
     load_rag,
     measure_recall,
+    read_load_info,
     read_sql,
     vector_literal,
 )
@@ -19,6 +22,7 @@ from literary_data_platform.transform.load_gutenberg import LoadError, load_tabl
 
 KEY = ["strategy", "ebook_id", "chapter_number", "chunk_index"]
 DIMENSION = 384
+SNAPSHOT = date(2026, 12, 8)
 
 
 def chunks(n: int) -> pd.DataFrame:
@@ -110,7 +114,7 @@ def load_staging(conninfo: str, tmp_path) -> None:
 def test_load_rag_fills_the_table_and_builds_both_indexes(test_db, tmp_path):
     load_staging(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
-        load_rag(connection, join_chunks_and_embeddings(chunks(50), embeddings(50)))
+        load_rag(connection, join_chunks_and_embeddings(chunks(50), embeddings(50)), SNAPSHOT)
         (count,) = connection.execute("SELECT count(*) FROM rag.chunks").fetchone()
         indexes = connection.execute(
             "SELECT indexname FROM pg_indexes WHERE schemaname = 'rag' AND indexdef LIKE '%hnsw%'"
@@ -131,7 +135,7 @@ def test_the_stored_vector_is_the_computed_one(test_db, tmp_path):
     load_staging(test_db, tmp_path)
     vectors = embeddings(3)
     with psycopg.connect(test_db) as connection:
-        load_rag(connection, join_chunks_and_embeddings(chunks(3), vectors))
+        load_rag(connection, join_chunks_and_embeddings(chunks(3), vectors), SNAPSHOT)
         (text,) = connection.execute(
             "SELECT embedding::text FROM rag.chunks WHERE chunk_index = 0"
         ).fetchone()
@@ -143,10 +147,10 @@ def test_the_stored_vector_is_the_computed_one(test_db, tmp_path):
 def test_a_chunk_of_a_book_without_text_is_rejected_and_nothing_changes(test_db, tmp_path):
     load_staging(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
-        load_rag(connection, join_chunks_and_embeddings(chunks(2), embeddings(2)))
+        load_rag(connection, join_chunks_and_embeddings(chunks(2), embeddings(2)), SNAPSHOT)
         bad = join_chunks_and_embeddings(chunks(2), embeddings(2)).assign(ebook_id=999)
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
-            load_rag(connection, bad)
+            load_rag(connection, bad, SNAPSHOT)
         (count,) = connection.execute("SELECT count(*) FROM rag.chunks").fetchone()
     assert count == 2
 
@@ -155,7 +159,7 @@ def test_a_chunk_of_a_book_without_text_is_rejected_and_nothing_changes(test_db,
 def test_recall_is_measured_with_the_index(test_db, tmp_path):
     load_staging(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
-        load_rag(connection, join_chunks_and_embeddings(chunks(300), embeddings(300)))
+        load_rag(connection, join_chunks_and_embeddings(chunks(300), embeddings(300)), SNAPSHOT)
         result = measure_recall(connection, "fixed", queries=10, k=5, ef_search=100)
     assert result.queries == 10
     assert result.uses_index
@@ -166,7 +170,47 @@ def test_recall_is_measured_with_the_index(test_db, tmp_path):
 def test_recall_refuses_a_connection_inside_a_transaction(test_db, tmp_path):
     load_staging(test_db, tmp_path)
     with psycopg.connect(test_db) as connection:
-        load_rag(connection, join_chunks_and_embeddings(chunks(20), embeddings(20)))
+        load_rag(connection, join_chunks_and_embeddings(chunks(20), embeddings(20)), SNAPSHOT)
         connection.execute("SELECT 1")  # opens a transaction: later blocks are savepoints
         with pytest.raises(LoadError, match="no open transaction"):
             measure_recall(connection, "fixed", queries=2, k=5, ef_search=40)
+
+
+# --- rag.load_info (D34) --------------------------------------------------------------
+
+
+def test_a_question_embedded_with_another_model_is_refused():
+    info = LoadInfo(SNAPSHOT, "BAAI/bge-small-en-v1.5")
+    check_embedding_model(info, "BAAI/bge-small-en-v1.5")
+    with pytest.raises(LoadError, match="all-MiniLM-L6-v2.*bge-small"):
+        check_embedding_model(info, "sentence-transformers/all-MiniLM-L6-v2")
+
+
+def test_chunks_embedded_with_two_models_are_refused_before_the_load():
+    table = join_chunks_and_embeddings(chunks(2), embeddings(2)).assign(model=["a", "b"])
+    with pytest.raises(LoadError, match="exactly one model"):
+        load_rag(None, table, SNAPSHOT)  # no connection needed: checked first
+
+
+@pytest.mark.integration
+def test_load_info_describes_the_last_load(test_db, tmp_path):
+    load_staging(test_db, tmp_path)
+    table = join_chunks_and_embeddings(chunks(2), embeddings(2))
+    with psycopg.connect(test_db) as connection:
+        load_rag(connection, table, date(2026, 11, 8))
+        load_rag(connection, table.assign(model="newer"), SNAPSHOT)
+        assert read_load_info(connection) == LoadInfo(SNAPSHOT, "newer")
+        bad = table.assign(ebook_id=999)
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            load_rag(connection, bad, date(2026, 12, 20))
+        assert read_load_info(connection) == LoadInfo(SNAPSHOT, "newer")  # rolled back too
+
+
+@pytest.mark.integration
+def test_a_database_without_load_info_asks_for_the_load(test_db):
+    with psycopg.connect(test_db) as connection:
+        with pytest.raises(LoadError, match="make rag-load"):
+            read_load_info(connection)  # no rag schema at all
+        connection.execute("CREATE SCHEMA rag")
+        with pytest.raises(LoadError, match="make rag-load"):
+            read_load_info(connection)  # loaded before D34: the table is missing

@@ -38,6 +38,7 @@ from typing import Any
 import psycopg
 import requests
 
+from literary_data_platform.ai.load_rag import check_embedding_model, read_load_info
 from literary_data_platform.ai.retrieval import Filters, Hit, encode_questions, retrieve
 from literary_data_platform.config import (
     SettingError,
@@ -45,6 +46,7 @@ from literary_data_platform.config import (
     postgres_conninfo,
     require_env,
 )
+from literary_data_platform.transform.load_gutenberg import LoadError
 
 logger = logging.getLogger(__name__)
 
@@ -251,17 +253,19 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         logger.error("%s", exc)
         return 1
 
-    from sentence_transformers import SentenceTransformer
-
-    embedding_model = SentenceTransformer(model_name, device="cpu")  # one query: CPU is enough
     filters = Filters(ebook_ids=args.book or (), author=args.author)
-    started = time.perf_counter()
     try:
         with psycopg.connect(conninfo) as connection, requests.Session() as session:
+            check_embedding_model(read_load_info(connection), model_name)
+
+            from sentence_transformers import SentenceTransformer  # slow import: after the check
+
+            embedding_model = SentenceTransformer(model_name, device="cpu")  # one query
+            started = time.perf_counter()
             answer = answer_question(
                 connection, embedding_model, session, settings, args.question, k, filters
             )
-    except (LLMError, psycopg.Error) as exc:
+    except (LLMError, LoadError, psycopg.Error) as exc:
         logger.error("%s", exc)
         return 1
     logger.info("Answer in %.1f s\n%s", time.perf_counter() - started, format_answer(answer))
