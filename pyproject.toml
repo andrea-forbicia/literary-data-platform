@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.45.8",
     "pandas>=3.1.2",
     "psycopg[binary]>=3.3.10",
     "pyarrow>=26.0.1",
@@ -41,6 +42,6 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-    "integration: needs the PostgreSQL of make up; skipped when it is not reachable",
+    "integration: needs the services of make up; skipped when they are not reachable",
     "data: reads the local data lake ($DATA_DIR); skipped when the files are not there",
 ]

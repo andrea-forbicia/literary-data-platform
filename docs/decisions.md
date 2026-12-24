@@ -998,3 +998,27 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Resuming requires a published checksum: after a power cut the end of a `.part` file
     may be damaged, and nothing else would notice.
   - A wrong checksum deletes the `.part` file and stops the run, without a retry.
+
+## D38. Writing to `raw/`: explicit multipart upload, completed only if the key is free
+
+- **Status:** accepted (step 2.3, 2026-12-24)
+- **Context:** two runs can store the same dump at the same time, and `flock` (D10) does
+  not exist on an object storage. `raw/` must never be overwritten, nor show a file
+  before it is whole.
+- **Decision:** the create, upload part and complete calls of S3, with
+  `If-None-Match: *` on the last one, the call that makes the object visible. The loser
+  gets HTTP 412 and deletes its parts. The SHA-256 is saved in the metadata of the
+  object: the same content is skipped, a different one is an error.
+- **Alternatives considered:**
+  - *`upload_file` of boto3.* One line, with parallel parts. Rejected: it does not accept
+    `If-None-Match` (checked in s3transfer on 2026-12-24).
+  - *Checking with `head_object` and then writing.* Not safe alone: another run can write
+    between the two calls. It is used only to avoid a useless upload.
+- **Consequences:**
+  - Parts are sent one at a time: simpler and with little memory, but slower than in
+    parallel.
+  - A run killed with `kill -9` cannot delete its parts: they stay until someone aborts
+    the upload.
+  - The integration tests use a real SeaweedFS, in CI too, with a service container like
+    the one of PostgreSQL (D33): a simulated S3 would not prove that the condition is
+    atomic.
