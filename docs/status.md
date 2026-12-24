@@ -40,7 +40,9 @@ Update this file at the end of every session.
   - a rejected catalogue gives a clean error, and an empty `Issued` date, which the staging let through, is now rejected too;
   - `HNSW_EF_SEARCH` and `GUTENBERG_DELAY_SECONDS` are settings (add them to an existing `.env`); `CLAUDE.md` says which constants may stay in code.
   - Checked on the real data: staging and RAG reloaded, `paragraph` evaluation identical, one `fixed` question moved (random HNSW build).
-- **Next step:** push the fixes, answer the review on PR #13, then merge it with a merge commit (D16); the phase 1 quiz when the user asks.
+  - Approved by fabdendev on 2026-12-24 at `c8ca874`, CI green (284 passed, 23 `data` tests skipped).
+- **Working rules (2026-12-24):** the user runs the commands and Claude explains them one step at a time; no more quiz at the end of a phase, the study notes are enough (`CLAUDE.md`, rule 9).
+- **Next step:** merge PR #13 with a merge commit (D16), then open `phase-2` from `main`.
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.
@@ -48,5 +50,5 @@ Update this file at the end of every session.
   - Development environment (2026-11-27): only the desktop PC, the laptop is gone. Done: Docker Engine 29.10.1 and Compose v5.8.1 inside Ubuntu (checked 2026-12-08), Ollama 0.40.19 as a service on 127.0.0.1:11434 (an Ollama container of another project, `data-quality-copilot`, can also take GPU memory), Ubuntu in WSL2, repository in `~/developer/literary-data-platform`, uv, GNU Make 4.4.1, git; the GPU (RTX 4060 Ti, 16 GB of VRAM) is visible from WSL2. To do:
     - create `.wslconfig` in `C:\Users\<user>\` with the budget of `CLAUDE.md` (20 GB, 12 processors): WSL2 now sees 15.5 GB, the default (`docker stats`, 2026-12-08).
   - GitHub: add the reviewer as a collaborator (Write role). Done on 2026-11-17: ruleset `protect-main` on `main` (PR required with 0 approvals, `lint-and-test` check required and branch up to date, no force push or deletion, empty bypass list), secret scanning and push protection on. To do: allow only merge commits in the ruleset (D16).
-  - Claude Code: `ask` permissions in `.claude/settings.json` for `terraform apply`/`destroy`, `docker compose down -v`, `docker volume rm`, `docker system prune`, `git push --force`, `gcloud`; a `/quiz-fase` skill for the end-of-phase quiz; consider the "Learning" output style.
+  - Claude Code: `ask` permissions in `.claude/settings.json` for `terraform apply`/`destroy`, `docker compose down -v`, `docker volume rm`, `docker system prune`, `git push --force`, `gcloud`; consider the "Learning" output style.
   - Answer the reviewer's questions: hours per week, target roles and job ads, start date of the applications, level with Python, SQL and Docker.
