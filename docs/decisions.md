@@ -900,3 +900,30 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     (`CREATE EXTENSION IF NOT EXISTS vector`).
   - Locally, the tests still skip without `make up`, unless `REQUIRE_POSTGRES=1` is set.
   - The `data` tests still skip in CI: the data lake is not in the repository.
+
+## D34. What the RAG tables hold: a one-row `rag.load_info` table
+
+- **Status:** accepted (2026-12-24, review of PR #13)
+- **Context:** the review found two silent errors with the same cause: nothing read what
+  `rag.chunks` really holds. A question embedded with another 384-dimension model fits
+  `vector(384)`, so the database compares unrelated vectors and returns near-random
+  passages. And `make rag-eval` measured the chunks in the database but wrote the
+  results into the folder of the latest snapshot on disk, which may not be loaded.
+- **Decision:** `rag.load_info`, one row with the snapshot date, the embedding model and
+  the load time, written in the same transaction as the chunks. `rag-ask` and `rag-eval`
+  read it first: they stop if `EMBEDDING_MODEL` is not the model loaded, and the
+  evaluation goes into the folder of the snapshot loaded. `rag-eval --date` is gone: it
+  changed only where the file went.
+- **Alternatives considered:**
+  - *A `snapshot` column in `rag.chunks`, next to `model`.* No new table, and every row
+    says where it comes from. Rejected: the same value repeated 25,980 times, and a
+    `SELECT DISTINCT` over the table to read it.
+- **Consequences:**
+  - Same transaction: a failed load rolls back the chunks and their description
+    together (tested).
+  - All the chunks of a load must come from one model, or the load is refused.
+  - A database loaded before this change has no `rag.load_info`: the commands ask for
+    `make rag-load`.
+  - `make gutenberg-load` still drops the foreign key of `rag.chunks` (CASCADE) and now
+    warns about it. Rebuilding the key there was rejected: a staging load would fail
+    because of a table built downstream from it.

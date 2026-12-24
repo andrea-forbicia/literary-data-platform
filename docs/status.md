@@ -32,7 +32,15 @@ Update this file at the end of every session.
   - The LLM context check (`prompt_eval_count >= num_ctx`) could never fire: measured on Ollama 0.40.19, a prompt longer than the window is cut to `num_ctx / 2 + 2` tokens and reported with that count. Now the prompt must fit in half the window (D32 update, numbers in `docs/metrics.md`). The cache does not lower the count (doubt of the review withdrawn).
   - Nits: the citation names the first contributor with role Author, as the author filter does (it was the first by position, an illustrator if listed first); the `retrieval.py` docstring says when the `SET LOCAL` settings end inside an outer transaction; `make rag-ask` reads `Q` from the environment, so quotes and backticks in a question no longer break the command or run as commands.
   - Review of the code review fixes (2026-12-08, in this session, which did not write them): all correct; the Ollama truncation to `num_ctx / 2 + 2` re-measured independently (5,900-token prompt reported as 2,050 at `num_ctx` 4096). Two remarks fixed: `make rag-ask` still expanded `$` in the question (`$HOME` became `OME`), now kept as typed (`override Q := $(value Q)`, `export Q`); a stale Latin-1 comment in `ingestion/gutenberg_texts.py`.
-- **Next step:** push `phase-1` (the first run of the CI with PostgreSQL, D33) and open the PR to `main`; the phase 1 quiz when the user asks.
+- **PR #13 (`phase-1` to `main`), opened on 2026-12-08:** the first CI run with PostgreSQL passed (265 passed, 23 `data` tests skipped: D33 works on GitHub). fabdendev reviewed it on 2026-12-17: 7 remarks, all right, fixed on 2026-12-24 with one commit each:
+  - questions embedded with another model than the chunks are refused, and `rag-eval` files its results under the snapshot loaded in the database (`rag.load_info`, D34);
+  - `make gutenberg-load` warns that `rag.chunks` lost its foreign key;
+  - an Ollama reply without `prompt_eval_count` is an error (it counted as 0 tokens);
+  - `%`, `_` and `\` in the author filter match only themselves;
+  - a rejected catalogue gives a clean error, and an empty `Issued` date, which the staging let through, is now rejected too;
+  - `HNSW_EF_SEARCH` and `GUTENBERG_DELAY_SECONDS` are settings (add them to an existing `.env`); `CLAUDE.md` says which constants may stay in code.
+  - Checked on the real data: staging and RAG reloaded, `paragraph` evaluation identical, one `fixed` question moved (random HNSW build).
+- **Next step:** push the fixes, answer the review on PR #13, then merge it with a merge commit (D16); the phase 1 quiz when the user asks.
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.

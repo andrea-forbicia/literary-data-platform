@@ -355,6 +355,11 @@ with the book filter).
 | `paragraph` | yes | none | 38.2% | 58.8% | 70.6% | 0.484 |
 | `paragraph` | yes | right book | 38.2% | 64.7% | 79.4% | 0.503 |
 
+Re-run on 2026-12-24 after a reload (review of PR #13): the `paragraph` rows are
+identical; one question (q29) moved in two `fixed` rows with the book filter (hit@10 67.6%
+without prefix, 61.8% with it), because building an HNSW index is random. So one question
+of difference can also come from the index, not from the configuration.
+
 Without a filter the first chunk comes from the right book in 82-88% of the questions.
 6 questions are never answered in the first 10 by any configuration (q02 Darcy at the
 assembly, q14, q15, q17, q18, q34).
