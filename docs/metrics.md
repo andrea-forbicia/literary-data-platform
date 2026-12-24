@@ -434,18 +434,19 @@ to the one in the object metadata, the same number of columns on every row.
 | --- | --- | --- | --- |
 | authors | 15,635,340 | 5 | 6,049,048,147 bytes |
 | works | 42,129,289 | 5 | 23,962,307,068 bytes |
+| editions | 57,378,709 | 5 | 62,709,930,732 bytes |
 | ratings | 1,080,014 | 4 | not measured |
 | reading log | 13,503,908 | 4 | 744,916,931 bytes |
 
-- Editions not downloaded yet.
 - Download speed of archive.org varies a lot: works 2.1 MB/s (32 minutes, one connection),
-  reading log 4.0 MB/s. One connection of the authors download averaged about 0.10 MB/s for
-  over an hour; after stopping it and resuming, the last 275 MB came at 1.8 MB/s.
+  reading log 4.0 MB/s, editions 1.6 MB/s (2 hours 9 minutes, resumed from byte 5,242,880).
+  One connection of the authors download averaged about 0.10 MB/s for over an hour; after
+  stopping it and resuming, the last 275 MB came at 1.8 MB/s.
 - The 30-second timeout does not catch a connection that slow, because some bytes keep
   arriving.
 - Authors was interrupted twice and resumed from bytes 110,100,480 and 517,996,544; the SHA-1
   of the whole file is right.
-- Upload to SeaweedFS (same machine): works 19 s, authors 3 s.
+- Upload to SeaweedFS (same machine): editions 73 s, works 19 s, authors 3 s.
 - Rows without an edition (`\N`): ratings 476,347 (44%), reading log 5,198,553 (38%). Both
   link to the work.
 - Ratings from 2018-05-05 to 2026-11-30: 5 stars 296,464, 4 stars 600,241, 3 stars 112,076,
