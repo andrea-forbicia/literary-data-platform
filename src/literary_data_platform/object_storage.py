@@ -162,8 +162,14 @@ def _upload_parts(
 
 def object_metadata(client: BaseClient, bucket: str, key: str) -> dict[str, str] | None:
     """Metadata saved with the object ``key``, None if there is no such object."""
+    head = head_object(client, bucket, key)
+    return None if head is None else head["Metadata"]
+
+
+def head_object(client: BaseClient, bucket: str, key: str) -> dict | None:
+    """Size, date and metadata of the object ``key``, None if there is no such object."""
     try:
-        return client.head_object(Bucket=bucket, Key=key)["Metadata"]
+        return client.head_object(Bucket=bucket, Key=key)
     except ClientError as exc:
         if _status(exc) == 404:
             return None

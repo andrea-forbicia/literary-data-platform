@@ -1022,3 +1022,30 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - The integration tests use a real SeaweedFS, in CI too, with a service container like
     the one of PostgreSQL (D33): a simulated S3 would not prove that the condition is
     atomic.
+
+## D39. Snapshot manifest: written once, when the snapshot is complete
+
+- **Status:** accepted (step 2.4, 2026-12-24)
+- **Context:** the dumps of a snapshot arrive in separate runs, so a reader of `raw/`
+  cannot tell a complete snapshot from a partial one. Checksums and origin are in the
+  metadata of each object, to be read one by one, without the date of the source file.
+- **Decision:** a separate command, `make openlibrary-manifest`, writes
+  `raw/openlibrary/<date>/manifest.json` when all five dumps are stored and still match
+  the size and SHA-1 published by the source. Its presence means "complete", like the
+  `_SUCCESS` file of Spark. It is written with the same condition as the dumps (D38) and
+  holds, for each file, size, SHA-256, source SHA-1, URL, source `Last-Modified` and the
+  time it was stored.
+- **Alternatives considered:**
+  - *Rewriting the manifest after every dump.* Always up to date, even halfway. Rejected:
+    it has to be overwritten, against the rule of `raw/`, and two loads at the same time
+    can lose each other's line.
+- **Consequences:**
+  - No manifest until the last dump is stored, editions included.
+  - The content does not include the time of the run, so a second run gives the same
+    bytes and is a skip.
+  - If the source publishes a dump again after the load, the manifest is refused: a person
+    decides which version to keep.
+  - The source date is `mtime` of the archive.org listing. On 2026-12-24 it was equal to
+    the `Last-Modified` header (checked on ratings).
+  - The SHA-256 is the one computed during the download: the command does not read the
+    files again.

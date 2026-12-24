@@ -28,7 +28,7 @@ import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import requests
@@ -70,6 +70,7 @@ class SourceFile:
     url: str
     size_bytes: int
     sha1: str
+    last_modified: datetime
 
 
 def item_name(snapshot: date) -> str:
@@ -113,6 +114,8 @@ def source_files(session: requests.Session, archive_url: str, snapshot: date) ->
             url=f"{base}/download/{item}/{file['name']}",
             size_bytes=int(file["size"]),
             sha1=file["sha1"],
+            # The same moment as the Last-Modified header of the file, in Unix seconds.
+            last_modified=datetime.fromtimestamp(int(file["mtime"]), UTC),
         )
         for file in listing.get("files", [])  # an unknown item is answered with {}
         # The files that describe the item itself have no size or SHA-1.
