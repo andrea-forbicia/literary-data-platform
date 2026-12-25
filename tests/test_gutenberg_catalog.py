@@ -231,6 +231,12 @@ def test_duplicate_ebook_ids_stop_the_staging(tmp_path):
         build_tables(read_catalog(write_raw_catalog(tmp_path, text=text)))
 
 
+def test_a_renamed_column_stops_the_staging(tmp_path):
+    text = HEADER.replace("Authors", "Creators") + "1,Text,1971-12-01,A,en,,,,\n"
+    with pytest.raises(ValueError, match="columns missing in the catalogue: Authors"):
+        build_tables(read_catalog(write_raw_catalog(tmp_path, text=text)))
+
+
 def test_a_malformed_date_stops_the_staging(tmp_path):
     text = HEADER + "1,Text,01/12/1971,A,en,,,,\n"
     with pytest.raises(ValueError):

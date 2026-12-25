@@ -446,6 +446,9 @@ to the one in the object metadata, the same number of columns on every row.
   arriving.
 - Authors was interrupted twice and resumed from bytes 110,100,480 and 517,996,544; the SHA-1
   of the whole file is right.
+- Structure check on the first 10,000 rows of each of the five dumps (2026-12-25): no
+  problem, 0.5 s in total. The rarest field the project uses is `languages` of the editions,
+  in 67% of the sampled rows.
 - Upload to SeaweedFS (same machine): editions 73 s, works 19 s, authors 3 s.
 - Rows without an edition (`\N`): ratings 476,347 (44%), reading log 5,198,553 (38%). Both
   link to the work.

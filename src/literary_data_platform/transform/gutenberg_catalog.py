@@ -200,6 +200,20 @@ def parse_author(mention: str) -> AuthorMention:
     )
 
 
+# Columns the staging reads. A new column in the catalogue is not a problem.
+CATALOG_COLUMNS = (
+    "Text#",
+    "Type",
+    "Issued",
+    "Title",
+    "Language",
+    "Authors",
+    "Subjects",
+    "LoCC",
+    "Bookshelves",
+)
+
+
 def read_catalog(source: Path | BinaryIO) -> pd.DataFrame:
     """Read the raw catalogue, every column as text.
 
@@ -226,9 +240,14 @@ def build_tables(raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Build the staging tables from the raw catalogue, as read by ``read_catalog``.
 
     Raises:
-        ValueError: an ebook ID is not an integer or appears twice, or an ``Issued``
-            date is missing or not ``YYYY-MM-DD``. Staging stops instead of guessing.
+        ValueError: a column is missing, an ebook ID is not an integer or appears twice,
+            or an ``Issued`` date is missing or not ``YYYY-MM-DD``. Staging stops instead
+            of guessing.
     """
+    missing = [column for column in CATALOG_COLUMNS if column not in raw.columns]
+    if missing:
+        raise ValueError(f"columns missing in the catalogue: {', '.join(missing)}")
+
     catalog = raw.rename(columns={"Text#": "ebook_id"})
     catalog["ebook_id"] = pd.to_numeric(catalog["ebook_id"], errors="raise").astype("int64")
     duplicates = catalog.loc[catalog["ebook_id"].duplicated(), "ebook_id"].tolist()

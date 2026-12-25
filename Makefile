@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest gutenberg-catalog gutenberg-texts gutenberg-manifest gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
+.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest openlibrary-schema gutenberg-catalog gutenberg-texts gutenberg-manifest gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -57,6 +57,11 @@ openlibrary-dumps:
 ## Stops if one of the five dumps is missing (needs make up).
 openlibrary-manifest:
 	uv run python -m literary_data_platform.ingestion.openlibrary_manifest
+
+## Check the structure of the latest Open Library snapshot on the first rows of every dump.
+## Stops if columns or JSON fields have changed (needs make up and the manifest).
+openlibrary-schema:
+	uv run python -m literary_data_platform.quality.openlibrary_schema
 
 ## Stage the latest raw Gutenberg catalogue and texts into $DATA_DIR/staging/gutenberg/<date>/ (Parquet).
 gutenberg-staging:

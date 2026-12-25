@@ -1106,3 +1106,26 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Only with resume: without it, every reconnection would start from zero.
   - The speed is checked when a chunk is complete, so the dumps are read 64 KiB at a time
     instead of 1 MiB.
+
+## D42. Change of schema in the dumps: a check on a sample, before Spark
+
+- **Status:** accepted (step 2.5, 2026-12-25)
+- **Context:** the SHA-1 proves that a dump is the file the source published, not that its
+  structure is the one our code reads. The dumps have no header, so a new or moved column
+  would be read as another one without an error.
+- **Decision:** `make openlibrary-schema` reads the first 10,000 rows of every dump and
+  checks the number of columns, a pattern for each column, and the presence and type of the
+  JSON fields the project uses. It stops if more than 1% of the rows break a rule, or if a
+  field is in less than 1% of them.
+- **Alternatives considered:**
+  - *Only inside Spark, on every row.* Complete, and in one place. Rejected as the only
+    check: a change of structure would come out after minutes of work on 62.7 GB. Counting
+    the bad rows of the whole file still belongs to the staging (step 2.7).
+- **Consequences:**
+  - The two checks answer different questions: here "is this still the same format?", in
+    staging "how many rows are dirty?".
+  - Only the start of the file is read: a change that begins further on is seen in staging.
+  - A new JSON field is not a problem. A field we use that disappears is.
+  - The check does not touch `raw/` or the manifest: a snapshot with a new structure is
+    complete, and stays stored until the code can read it.
+  - A renamed column of the Gutenberg catalogue is found by its header, in the staging.

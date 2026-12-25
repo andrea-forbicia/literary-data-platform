@@ -70,11 +70,11 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
   - [x] 2.3.2 Retry, logging and file integrity check.
   - [x] 2.3.3 Resume the download if it stops halfway.
 - [x] 2.4 Store everything in `raw/` as it arrives, partitioned by source and snapshot date (for example `raw/openlibrary/2026-11/`, `raw/gutenberg/2026-12-08/`), with one manifest per snapshot (SHA-256, source `Last-Modified`: D12).
-- [ ] 2.5 Handle the error cases:
+- [x] 2.5 Handle the error cases:
   - [x] 2.5.1 Source unavailable.
   - [x] 2.5.2 Snapshot already downloaded (running again must not duplicate data).
   - [x] 2.5.3 Corrupted or incomplete file.
-  - [ ] 2.5.4 Schema changed.
+  - [x] 2.5.4 Schema changed.
 - [ ] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
 - [ ] 2.7 Open Library staging with PySpark:
   - [ ] 2.7.0 Read the `.gz` files (not splittable: a single partition), repartition explicitly and convert to Parquet right away.
