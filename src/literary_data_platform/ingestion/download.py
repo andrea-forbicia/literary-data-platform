@@ -23,6 +23,11 @@ missing bytes (``Range``). The ``ETag`` of the first response is saved next to i
 sent back as ``If-Range``: if the file has changed at the source, the server sends it
 all again instead of a piece of the new version. Resuming needs ``expected_sha1``, the
 checksum published by the source, which is compared before the final rename.
+
+A connection can also be alive but almost still. The timeout does not notice it, because it
+measures the silence between two reads and a few bytes are enough to restart it. With
+``min_speed`` the average speed is checked at regular intervals: below the minimum, the
+connection is closed and the download is resumed on a new one.
 """
 
 from __future__ import annotations
@@ -100,6 +105,14 @@ class RetryPolicy:
 
 
 @dataclass(frozen=True)
+class MinSpeed:
+    """The slowest average speed accepted, measured over consecutive windows of time."""
+
+    bytes_per_second: float
+    window: float = 60.0  # seconds; long enough to forgive a short slowdown
+
+
+@dataclass(frozen=True)
 class DownloadResult:
     """What was downloaded, for the snapshot manifest."""
 
@@ -137,6 +150,36 @@ class _Digests:
         return self._sha1.hexdigest()
 
 
+class _SpeedCheck:
+    """Raises ``_TransientError`` when a window of time was slower than ``minimum``.
+
+    Each window starts from zero. An average since the start of the download would hide
+    a connection that slows down after an hour at full speed.
+    """
+
+    def __init__(self, minimum: MinSpeed, clock: Callable[[], float]) -> None:
+        self._minimum = minimum
+        self._clock = clock
+        self._window_start = clock()
+        self._received = 0
+
+    def update(self, size: int) -> None:
+        """Count ``size`` bytes just received and judge the window if it is over."""
+        self._received += size
+        now = self._clock()
+        elapsed = now - self._window_start
+        if elapsed < self._minimum.window:
+            return
+        speed = self._received / elapsed
+        if speed < self._minimum.bytes_per_second:
+            raise _TransientError(
+                f"too slow: {speed / 1000:.1f} KB/s in the last {elapsed:.0f} s, "
+                f"the minimum is {self._minimum.bytes_per_second / 1000:.1f} KB/s"
+            )
+        self._window_start = now
+        self._received = 0
+
+
 def download_file(
     session: requests.Session,
     url: str,
@@ -148,6 +191,8 @@ def download_file(
     sleep: Callable[[float], None] = time.sleep,
     expected_sha1: str | None = None,
     resume: bool = False,
+    min_speed: MinSpeed | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> DownloadResult:
     """Download ``url`` to ``dest``, unless ``dest`` already exists.
 
@@ -165,10 +210,15 @@ def download_file(
         expected_sha1: SHA-1 published by the source, compared with the file before it
             gets its final name (and with a file that already exists).
         resume: keep the ``.part`` file after a failure and continue from it.
+        min_speed: reconnect when the download is slower than this. It counts as a
+            failed attempt. The speed is checked when a chunk is complete, so
+            ``chunk_size`` must be small compared with the bytes of a window.
+        clock: function that gives the time in seconds. Tests replace it.
 
     Raises:
         ValueError: ``resume`` without ``expected_sha1``. After a crash the end of a
-            ``.part`` file may be damaged, and only the checksum can tell.
+            ``.part`` file may be damaged, and only the checksum can tell. Also
+            ``min_speed`` without ``resume``: every reconnection would start over.
         ChecksumMismatchError: the file is not the one published by the source.
         SourceUnavailableError: the source kept failing with transient errors, or asked
             to wait longer than ``retry.max_retry_after``.
@@ -177,6 +227,8 @@ def download_file(
     """
     if resume and expected_sha1 is None:
         raise ValueError("resume=True needs expected_sha1")
+    if min_speed is not None and not resume:
+        raise ValueError("min_speed needs resume=True")
     retry = retry or RetryPolicy()
 
     # Fast path without the lock: a file with its final name is always complete.
@@ -189,7 +241,17 @@ def download_file(
         if dest.exists():
             return _skip(url, dest, chunk_size, expected_sha1)
         return _download_with_retry(
-            session, url, dest, timeout, retry, chunk_size, sleep, expected_sha1, resume
+            session,
+            url,
+            dest,
+            timeout,
+            retry,
+            chunk_size,
+            sleep,
+            expected_sha1,
+            resume,
+            min_speed,
+            clock,
         )
 
 
@@ -203,6 +265,8 @@ def _download_with_retry(
     sleep: Callable[[float], None],
     expected_sha1: str | None,
     resume: bool,
+    min_speed: MinSpeed | None,
+    clock: Callable[[], float],
 ) -> DownloadResult:
     """The retry loop of ``download_file``; the caller holds the lock on ``dest``."""
     part = dest.with_name(dest.name + ".part")
@@ -211,7 +275,7 @@ def _download_with_retry(
     for attempt in range(1, retry.max_attempts + 1):
         try:
             digests, last_modified = _stream_to_file(
-                session, url, part, etag_file, timeout, chunk_size, resume
+                session, url, part, etag_file, timeout, chunk_size, resume, min_speed, clock
             )
         except _TransientError as exc:
             if not resume:
@@ -329,6 +393,8 @@ def _stream_to_file(
     timeout: float,
     chunk_size: int,
     resume: bool,
+    min_speed: MinSpeed | None,
+    clock: Callable[[], float],
 ) -> tuple[_Digests, datetime | None]:
     """Write the body of ``url`` to ``part``.
 
@@ -382,9 +448,12 @@ def _stream_to_file(
                     # Saved after the old .part has been emptied: this ETag never sits
                     # next to the bytes of another version.
                     _save_etag(response, etag_file)
+                speed = _SpeedCheck(min_speed, clock) if min_speed else None
                 for chunk in response.iter_content(chunk_size=chunk_size):
                     file.write(chunk)
                     digests.update(chunk)
+                    if speed:
+                        speed.update(len(chunk))
                 # Make the bytes durable before the rename in the caller: otherwise,
                 # after a power cut, the rename could survive and the data not.
                 file.flush()

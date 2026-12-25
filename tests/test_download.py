@@ -15,6 +15,7 @@ from literary_data_platform.ingestion import download
 from literary_data_platform.ingestion.download import (
     ChecksumMismatchError,
     DownloadError,
+    MinSpeed,
     NotFoundError,
     RetryPolicy,
     SourceUnavailableError,
@@ -441,6 +442,111 @@ def test_starts_over_when_the_server_sends_another_range(mocked, waits, tmp_path
     fetch_resumable(tmp_path / "book.txt", waits)
 
     assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+class FakeClock:
+    """A clock that moves by ``step`` seconds every time it is read."""
+
+    def __init__(self, step: float) -> None:
+        self.now = 0.0
+        self.step = step
+
+    def __call__(self) -> float:
+        self.now += self.step
+        return self.now
+
+
+def fetch_with_min_speed(dest: Path, clock: FakeClock, sleep, bytes_per_second: float):
+    # One chunk of 100 bytes per clock step of 1 s: the download runs at 100 bytes/s, and
+    # a window of 10 s closes after 1,000 bytes (HALF).
+    with requests.Session() as session:
+        return download_file(
+            session,
+            URL,
+            dest,
+            retry=POLICY,
+            sleep=sleep,
+            chunk_size=100,
+            expected_sha1=SHA1,
+            resume=True,
+            min_speed=MinSpeed(bytes_per_second, window=10.0),
+            clock=clock,
+        )
+
+
+def test_slow_connection_is_replaced_and_resumed(mocked, tmp_path, caplog):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+    add_rest_of_file(mocked)
+    clock = FakeClock(step=1.0)
+
+    def new_connection_is_fast(_wait: float) -> None:
+        clock.step = 0.001
+
+    fetch_with_min_speed(tmp_path / "book.txt", clock, new_connection_is_fast, 200)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert "too slow" in caplog.text
+
+
+def test_source_always_slow_is_an_error_and_keeps_the_bytes(mocked, waits, tmp_path):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+    for start in (HALF, 2 * HALF):
+        mocked.get(
+            URL,
+            status=206,
+            body=BODY[start:],
+            headers={"Content-Range": f"bytes {start}-{len(BODY) - 1}/{len(BODY)}"},
+            match=[header_matcher({"Range": f"bytes={start}-"})],
+        )
+
+    with pytest.raises(SourceUnavailableError, match="too slow"):
+        fetch_with_min_speed(tmp_path / "book.txt", FakeClock(step=1.0), waits.append, 200)
+
+    # Every attempt has added its bytes: the next run continues from here.
+    assert (tmp_path / "book.txt.part").read_bytes() == BODY[: 3 * HALF]
+
+
+def test_download_at_the_minimum_speed_is_not_interrupted(mocked, waits, tmp_path):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    fetch_with_min_speed(tmp_path / "book.txt", FakeClock(step=1.0), waits.append, 100)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert waits == []
+
+
+def test_slowdown_after_a_fast_start_is_noticed(mocked, tmp_path, caplog):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+    mocked.get(
+        URL,
+        status=206,
+        body=BODY[3 * HALF :],
+        headers={"Content-Range": f"bytes {3 * HALF}-{len(BODY) - 1}/{len(BODY)}"},
+        match=[header_matcher({"Range": f"bytes={3 * HALF}-"})],
+    )
+
+    class SlowsDown(FakeClock):
+        def __call__(self) -> float:
+            if self.now >= 10.5:
+                self.step = 1.0  # 100 bytes/s: the second window is too slow
+            return super().__call__()
+
+    # At first 200 bytes/s: the first window, 2,000 bytes, is fine. The average since the
+    # start, 3,000 bytes in 20 s, would be exactly the minimum and would not be noticed.
+    clock = SlowsDown(step=0.5)
+
+    def new_connection_is_fast(_wait: float) -> None:
+        clock.now, clock.step = 0.0, 0.5
+
+    fetch_with_min_speed(tmp_path / "book.txt", clock, new_connection_is_fast, 150)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert caplog.text.count("too slow") == 1
+
+
+def test_min_speed_needs_resume(tmp_path):
+    with requests.Session() as session, pytest.raises(ValueError, match="resume"):
+        download_file(session, URL, tmp_path / "book.txt", min_speed=MinSpeed(200))
 
 
 @pytest.mark.parametrize(

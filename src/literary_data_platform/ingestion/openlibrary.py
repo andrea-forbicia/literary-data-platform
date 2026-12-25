@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -38,6 +39,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from literary_data_platform.config import SettingError, load_env_file, require_env, require_path
 from literary_data_platform.ingestion.download import (
     DownloadError,
+    MinSpeed,
     NotFoundError,
     SourceUnavailableError,
     download_file,
@@ -60,6 +62,10 @@ DEFAULT_DUMPS = ("authors", "works")
 
 # Seconds to wait for an answer to the small requests that precede a download.
 TIMEOUT = 30.0
+
+# Bytes read at a time. The speed is checked after each chunk, so a smaller chunk than the
+# default notices sooner a connection that has almost stopped.
+CHUNK_SIZE = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -123,6 +129,18 @@ def source_files(session: requests.Session, archive_url: str, snapshot: date) ->
     }
 
 
+def parse_min_speed(value: str) -> MinSpeed:
+    """Minimum download speed, from ``OPENLIBRARY_MIN_SPEED_KB`` (1 KB = 1000 bytes).
+
+    Raises:
+        ValueError: not a finite number, zero or more. Zero accepts any speed.
+    """
+    kilobytes = float(value)
+    if not 0 <= kilobytes < math.inf:
+        raise ValueError(f"OPENLIBRARY_MIN_SPEED_KB must be zero or more, got {value}")
+    return MinSpeed(bytes_per_second=kilobytes * 1000)
+
+
 def load_dump(
     session: requests.Session,
     client: BaseClient,
@@ -130,6 +148,7 @@ def load_dump(
     key: str,
     source: SourceFile,
     work_dir: Path,
+    min_speed: MinSpeed,
 ) -> bool:
     """Bring one dump into the raw layer; False if it was already there.
 
@@ -149,7 +168,15 @@ def load_dump(
 
     logger.info("Downloading %s (%d bytes)", source.url, source.size_bytes)
     local = work_dir / source.name
-    result = download_file(session, source.url, local, expected_sha1=source.sha1, resume=True)
+    result = download_file(
+        session,
+        source.url,
+        local,
+        expected_sha1=source.sha1,
+        resume=True,
+        chunk_size=CHUNK_SIZE,
+        min_speed=min_speed,
+    )
     written = upload_if_absent(
         client,
         bucket,
@@ -198,8 +225,9 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         openlibrary_url = require_env("OPENLIBRARY_URL", environ)
         archive_url = require_env("ARCHIVE_URL", environ)
         user_agent = require_env("HTTP_USER_AGENT", environ)
+        min_speed = parse_min_speed(require_env("OPENLIBRARY_MIN_SPEED_KB", environ))
         storage = s3_settings(environ)
-    except SettingError as exc:
+    except (SettingError, ValueError) as exc:
         logger.error("%s", exc)
         return 1
 
@@ -221,7 +249,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             work_dir = data_dir / "downloads" / "openlibrary" / snapshot.isoformat()
             for dump, source in sources.items():
                 key = raw_key(dump, snapshot)
-                load_dump(session, client, storage.bucket, key, source, work_dir)
+                load_dump(session, client, storage.bucket, key, source, work_dir, min_speed)
         except (DownloadError, ObjectStorageError, BotoCoreError, ClientError) as exc:
             logger.error("Dumps not loaded: %s", exc)
             return 1

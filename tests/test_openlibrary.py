@@ -15,6 +15,7 @@ from literary_data_platform.ingestion.openlibrary import (
     dump_file_name,
     latest_snapshot,
     main,
+    parse_min_speed,
     raw_key,
     source_files,
 )
@@ -54,6 +55,7 @@ def environ(s3, test_bucket, tmp_path) -> dict[str, str]:
         "OPENLIBRARY_URL": OPENLIBRARY,
         "ARCHIVE_URL": ARCHIVE,
         "HTTP_USER_AGENT": "literary-data-platform/test",
+        "OPENLIBRARY_MIN_SPEED_KB": "200",
     }
 
 
@@ -123,6 +125,16 @@ def test_unknown_dump_name_is_refused(capsys):
         main(["autors"], environ={})
 
     assert "autors" in capsys.readouterr().err
+
+
+def test_min_speed_is_in_kilobytes():
+    assert parse_min_speed("200").bytes_per_second == 200_000
+
+
+@pytest.mark.parametrize("value", ["-1", "nan", "inf", "fast"])
+def test_invalid_min_speed_is_an_error(value):
+    with pytest.raises(ValueError):
+        parse_min_speed(value)
 
 
 def test_missing_setting_is_an_error(tmp_path):

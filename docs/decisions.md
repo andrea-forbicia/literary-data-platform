@@ -1079,3 +1079,30 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     file downloaded by an earlier one.
   - Later steps (chunks, tests) look for the latest *staged* texts, no longer for the raw
     ones.
+
+## D41. Very slow connections: a minimum speed, then reconnect and resume
+
+- **Status:** accepted (step 2.5, 2026-12-25)
+- **Context:** on 2026-12-24 a connection to archive.org averaged about 0.10 MB/s for over
+  an hour while downloading the authors. The 30-second timeout did not fire: it measures
+  the silence between two reads, and a few bytes are enough to restart it. Stopping the
+  command and running it again brought the speed back to 1.8 MB/s.
+- **Decision:** the downloader measures the average speed over consecutive windows of 60
+  seconds. Below `OPENLIBRARY_MIN_SPEED_KB` it closes the connection and resumes from the
+  last byte on a new one, as it already does when a connection drops (D37). It counts as
+  one of the 5 attempts. The starting value, 200 KB/s, is between the speed of the stuck
+  connection (about 100) and the slowest healthy download (about 1,600).
+- **Alternatives considered:**
+  - *Restart by hand.* No code, and the dumps come out once a month. Rejected: under
+    Airflow (phase 4) nobody watches the terminal, and a stuck download gives no error.
+  - *A maximum duration for the whole download.* Simpler, but the right value depends on
+    the size of the file: ratings is 10 MB, editions 12.7 GB.
+- **Consequences:**
+  - If the source is slow on every connection, the run stops with an error after 5
+    attempts. The bytes are kept, and the next run continues from there.
+  - The attempts are counted over the whole file, not reset when some bytes arrive: a
+    source that is always slow must end in an error, not in an endless loop.
+  - On a network slower than the minimum the setting must be lowered; 0 turns it off.
+  - Only with resume: without it, every reconnection would start from zero.
+  - The speed is checked when a chunk is complete, so the dumps are read 64 KiB at a time
+    instead of 1 MiB.
