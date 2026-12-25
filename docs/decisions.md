@@ -1129,3 +1129,37 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - The check does not touch `raw/` or the manifest: a snapshot with a new structure is
     complete, and stays stored until the code can read it.
   - A renamed column of the Gutenberg catalogue is found by its header, in the staging.
+
+## D43. The three layers, and where the Open Library ones are stored
+
+- **Status:** accepted (step 2.6, 2026-12-25)
+- **Context:** Spark (step 2.7) is about to write its first tables. What each layer holds
+  must be agreed first, and so must the place: `raw/` is in the object storage (D40), the
+  Gutenberg staging on the local disk (D19).
+- **Decision:** three layers, each built only from the one before:
+
+  | Layer | Content | Rule |
+  | --- | --- | --- |
+  | `raw` | files as they arrive | written once, never changed (D38, D39) |
+  | `staging` | the same data, clean and typed, one table per entity | can always be rebuilt from `raw` |
+  | `curated` | tables ready for analysis | can always be rebuilt from `staging` |
+
+  Staging and curated of Open Library are Parquet in the object storage, next to `raw/` and
+  under the same snapshot date:
+
+  ```
+  s3://$S3_BUCKET/raw/openlibrary/<date>/<file>
+  s3://$S3_BUCKET/staging/openlibrary/<date>/<table>/
+  s3://$S3_BUCKET/curated/openlibrary/<date>/<table>/
+  ```
+
+- **Alternatives considered:**
+  - *Parquet on the local disk, as for Gutenberg.* Simpler, and a rename is atomic there.
+    Rejected: the data lake would stay split in two, the Airflow tasks of phase 4 would
+    need a shared folder, and Spark needs the S3 libraries anyway to read `raw/`.
+- **Consequences:**
+  - A mistake in the cleaning is fixed in the code and the layers are rebuilt, without
+    downloading 17.8 GB again.
+  - S3 has no rename, and Spark normally writes to a temporary folder and renames it. How a
+    table is committed, and how a reader knows that it is complete, is settled in step 2.7.
+  - The Gutenberg staging (17 MB, pandas) stays on the local disk for now.

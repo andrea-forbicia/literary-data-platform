@@ -75,7 +75,7 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
   - [x] 2.5.2 Snapshot already downloaded (running again must not duplicate data).
   - [x] 2.5.3 Corrupted or incomplete file.
   - [x] 2.5.4 Schema changed.
-- [ ] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
+- [x] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
 - [ ] 2.7 Open Library staging with PySpark:
   - [ ] 2.7.0 Read the `.gz` files (not splittable: a single partition), repartition explicitly and convert to Parquet right away.
   - [ ] 2.7.1 Extract and flatten the JSON of the dumps (last TSV column).
