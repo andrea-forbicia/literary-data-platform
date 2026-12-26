@@ -4,12 +4,11 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from literary_data_platform.ingestion.gutenberg import catalog_path
+from literary_data_platform.ingestion.gutenberg import CATALOG_FILE_NAME, catalog_path
 from literary_data_platform.transform.gutenberg_catalog import (
     Years,
     build_tables,
     clean_text,
-    latest_snapshot,
     main,
     parse_author,
     parse_years,
@@ -232,6 +231,12 @@ def test_duplicate_ebook_ids_stop_the_staging(tmp_path):
         build_tables(read_catalog(write_raw_catalog(tmp_path, text=text)))
 
 
+def test_a_renamed_column_stops_the_staging(tmp_path):
+    text = HEADER.replace("Authors", "Creators") + "1,Text,1971-12-01,A,en,,,,\n"
+    with pytest.raises(ValueError, match="columns missing in the catalogue: Authors"):
+        build_tables(read_catalog(write_raw_catalog(tmp_path, text=text)))
+
+
 def test_a_malformed_date_stops_the_staging(tmp_path):
     text = HEADER + "1,Text,01/12/1971,A,en,,,,\n"
     with pytest.raises(ValueError):
@@ -258,28 +263,38 @@ def test_running_twice_gives_the_same_files(tables, tmp_path):
         pd.testing.assert_frame_equal(pd.read_parquet(folder / name), table)
 
 
-def test_latest_snapshot_ignores_folders_without_a_catalogue(tmp_path):
-    write_raw_catalog(tmp_path, date(2026, 11, 8))
-    (tmp_path / "raw" / "gutenberg" / "2026-12-01").mkdir()  # no catalogue inside
-    (tmp_path / "raw" / "gutenberg" / "notes").mkdir()  # not a date
-    assert latest_snapshot(tmp_path) == date(2026, 11, 8)
+def env(tmp_path, s3_environ) -> dict[str, str]:
+    return {"DATA_DIR": str(tmp_path), **s3_environ}
 
 
-def test_main_stages_the_latest_snapshot(tmp_path):
-    write_raw_catalog(tmp_path)
-    assert main([], environ={"DATA_DIR": str(tmp_path)}) == 0
+def raw_files(text=CATALOG_CSV) -> dict[str, bytes]:
+    return {CATALOG_FILE_NAME: gzip.compress(text.encode())}
+
+
+@pytest.mark.integration
+def test_main_stages_the_latest_snapshot(tmp_path, s3_environ, store_snapshot):
+    store_snapshot(date(2026, 11, 8), raw_files(HEADER))
+    store_snapshot(SNAPSHOT, raw_files())
+    assert main([], environ=env(tmp_path, s3_environ)) == 0
     assert (staging_dir(tmp_path, SNAPSHOT) / "book_authors.parquet").is_file()
+    assert not staging_dir(tmp_path, date(2026, 11, 8)).exists()
 
 
-def test_main_fails_without_a_raw_catalogue(tmp_path, caplog):
-    assert main([], environ={"DATA_DIR": str(tmp_path)}) == 1
-    assert "no raw catalogue" in caplog.text
+@pytest.mark.integration
+def test_main_does_not_fall_back_on_an_older_complete_snapshot(
+    tmp_path, s3_environ, store_snapshot, caplog
+):
+    store_snapshot(date(2026, 11, 8), raw_files())
+    store_snapshot(SNAPSHOT, raw_files(), manifest=False)
+    assert main([], environ=env(tmp_path, s3_environ)) == 1
+    assert "2026-12-08 has no manifest" in caplog.text
+    assert not (tmp_path / "staging").exists()
 
 
-def test_main_fails_for_a_date_without_a_catalogue(tmp_path, caplog):
-    write_raw_catalog(tmp_path)
-    assert main(["--date", "2026-01-01"], environ={"DATA_DIR": str(tmp_path)}) == 1
-    assert "No raw catalogue for 2026-01-01" in caplog.text
+@pytest.mark.integration
+def test_main_fails_without_a_raw_snapshot(tmp_path, s3_environ, caplog):
+    assert main([], environ=env(tmp_path, s3_environ)) == 1
+    assert "no snapshot" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -290,8 +305,11 @@ def test_main_fails_for_a_date_without_a_catalogue(tmp_path, caplog):
         ("1,Text,,A,en,,,,\n", "without an Issued date"),
     ],
 )
-def test_main_reports_a_rejected_catalogue_and_writes_nothing(tmp_path, caplog, rows, message):
-    write_raw_catalog(tmp_path, text=HEADER + rows)
-    assert main([], environ={"DATA_DIR": str(tmp_path)}) == 1
+@pytest.mark.integration
+def test_main_reports_a_rejected_catalogue_and_writes_nothing(
+    tmp_path, s3_environ, store_snapshot, caplog, rows, message
+):
+    store_snapshot(SNAPSHOT, raw_files(HEADER + rows))
+    assert main([], environ=env(tmp_path, s3_environ)) == 1
     assert message in caplog.text
     assert not staging_dir(tmp_path, SNAPSHOT).exists()

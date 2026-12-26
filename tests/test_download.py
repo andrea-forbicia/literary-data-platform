@@ -1,3 +1,4 @@
+import errno
 import fcntl
 import gzip
 import hashlib
@@ -8,11 +9,14 @@ from pathlib import Path
 import pytest
 import requests
 import responses
+from responses.matchers import header_matcher
 from responses.registries import OrderedRegistry
 
 from literary_data_platform.ingestion import download
 from literary_data_platform.ingestion.download import (
+    ChecksumMismatchError,
     DownloadError,
+    MinSpeed,
     NotFoundError,
     RetryPolicy,
     SourceUnavailableError,
@@ -277,3 +281,327 @@ def test_existing_file_is_skipped_without_creating_lock(mocked, waits, tmp_path)
     fetch(tmp_path / "book.txt", waits)
 
     assert names(tmp_path) == ["book.txt"]
+
+
+def test_file_deleted_by_another_run_while_skipping_is_a_clear_error(waits, tmp_path, monkeypatch):
+    dest = tmp_path / "book.txt"
+    dest.write_bytes(BODY)
+    digests = download._file_digests
+
+    def deleted_just_before(path, chunk_size):
+        path.unlink()
+        return digests(path, chunk_size)
+
+    monkeypatch.setattr(download, "_file_digests", deleted_just_before)
+
+    with pytest.raises(DownloadError, match="deleted by another run"):
+        fetch(dest, waits)
+
+
+def full_disk(*args):
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+def test_full_disk_is_a_clear_error_and_is_not_retried(mocked, waits, tmp_path, monkeypatch):
+    monkeypatch.setattr(download.os, "fsync", full_disk)
+    mocked.get(URL, body=BODY)
+
+    with pytest.raises(DownloadError, match="No space left"):
+        fetch(tmp_path / "book.txt", waits)
+
+    assert names(tmp_path) == ["book.txt.lock"]
+    assert waits == []
+
+
+# --- Checksum of the source and resumed downloads ---
+
+SHA1 = hashlib.sha1(BODY).hexdigest()
+ETAG = '"version-1"'
+HALF = 1000
+
+
+def fetch_resumable(dest: Path, waits: list[float], expected_sha1: str = SHA1):
+    # A small chunk size, so that the bytes before a dropped connection reach the disk.
+    with requests.Session() as session:
+        return download_file(
+            session,
+            URL,
+            dest,
+            retry=POLICY,
+            sleep=waits.append,
+            chunk_size=100,
+            expected_sha1=expected_sha1,
+            resume=True,
+        )
+
+
+def leave_half_file(folder: Path) -> None:
+    """The files left by a run killed after HALF bytes."""
+    (folder / "book.txt.part").write_bytes(BODY[:HALF])
+    (folder / "book.txt.part.etag").write_text(ETAG)
+
+
+def add_dropped_response(mocked) -> None:
+    """A response that announces the whole file and drops after HALF bytes."""
+    mocked.get(URL, body=BODY[:HALF], headers={"Content-Length": str(len(BODY)), "ETag": ETAG})
+
+
+def add_rest_of_file(mocked) -> None:
+    """The missing bytes, served only if the request asks exactly for them."""
+    mocked.get(
+        URL,
+        status=206,
+        body=BODY[HALF:],
+        headers={"Content-Range": f"bytes {HALF}-{len(BODY) - 1}/{len(BODY)}"},
+        match=[header_matcher({"Range": f"bytes={HALF}-", "If-Range": ETAG})],
+    )
+
+
+def test_wrong_checksum_is_an_error_and_leaves_no_file(mocked, waits, tmp_path):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    with pytest.raises(ChecksumMismatchError, match="0000"):
+        fetch_resumable(tmp_path / "book.txt", waits, expected_sha1="0" * 40)
+
+    assert names(tmp_path) == ["book.txt.lock"]
+
+
+def test_existing_file_with_wrong_checksum_is_an_error_and_is_kept(mocked, waits, tmp_path):
+    dest = tmp_path / "book.txt"
+    dest.write_bytes(b"another version")
+
+    with pytest.raises(ChecksumMismatchError, match="already exists"):
+        fetch_resumable(dest, waits)
+
+    assert dest.read_bytes() == b"another version"
+
+
+def test_resume_needs_a_checksum(tmp_path):
+    with requests.Session() as session, pytest.raises(ValueError, match="expected_sha1"):
+        download_file(session, URL, tmp_path / "book.txt", resume=True)
+
+
+def test_dropped_connection_is_resumed_in_the_same_run(mocked, waits, tmp_path):
+    add_dropped_response(mocked)
+    add_rest_of_file(mocked)
+
+    result = fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert result.size_bytes == len(BODY)
+    assert result.sha256 == hashlib.sha256(BODY).hexdigest()  # of the whole file
+    assert waits == [2.0]
+    assert names(tmp_path) == ["book.txt", "book.txt.lock"]
+
+
+def test_file_left_by_a_killed_run_is_resumed(mocked, waits, tmp_path):
+    leave_half_file(tmp_path)
+    add_rest_of_file(mocked)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert names(tmp_path) == ["book.txt", "book.txt.lock"]
+
+
+def test_half_file_is_kept_when_the_run_gives_up(mocked, waits, tmp_path):
+    add_dropped_response(mocked)
+    mocked.get(URL, status=503)
+    mocked.get(URL, status=503)
+
+    with pytest.raises(SourceUnavailableError):
+        fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt.part").read_bytes() == BODY[:HALF]
+    assert (tmp_path / "book.txt.part.etag").read_text() == ETAG
+
+
+def test_full_disk_keeps_the_bytes_to_resume(mocked, waits, tmp_path, monkeypatch):
+    monkeypatch.setattr(download.os, "fsync", full_disk)
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    with pytest.raises(DownloadError, match="No space left"):
+        fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert "book.txt.part" in names(tmp_path)
+
+
+def test_starts_over_when_the_file_changed_at_the_source(mocked, waits, tmp_path):
+    # If-Range does not match any more: the server ignores Range and answers 200.
+    (tmp_path / "book.txt.part").write_bytes(b"old version " * 10)
+    (tmp_path / "book.txt.part.etag").write_text('"version-0"')
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+def test_starts_over_when_the_etag_is_missing(mocked, waits, tmp_path):
+    (tmp_path / "book.txt.part").write_bytes(BODY[:HALF])
+    mocked.get(URL, body=BODY)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert "Range" not in mocked.calls[0].request.headers
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+def test_weak_etag_is_not_used_to_resume(mocked, waits, tmp_path):
+    mocked.get(
+        URL, body=BODY[:HALF], headers={"Content-Length": str(len(BODY)), "ETag": 'W/"weak"'}
+    )
+    mocked.get(URL, body=BODY)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert "Range" not in mocked.calls[1].request.headers
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+def test_complete_part_file_only_needs_the_rename(mocked, waits, tmp_path):
+    # Killed after the last byte and before the rename: no byte is left to ask for.
+    (tmp_path / "book.txt.part").write_bytes(BODY)
+    (tmp_path / "book.txt.part.etag").write_text(ETAG)
+    mocked.get(URL, status=416, headers={"Content-Range": f"bytes */{len(BODY)}"})
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert names(tmp_path) == ["book.txt", "book.txt.lock"]
+
+
+def test_starts_over_when_the_server_sends_another_range(mocked, waits, tmp_path):
+    leave_half_file(tmp_path)
+    mocked.get(
+        URL,
+        status=206,
+        body=BODY[HALF + 1 :],
+        headers={"Content-Range": f"bytes {HALF + 1}-{len(BODY) - 1}/{len(BODY)}"},
+    )
+    mocked.get(URL, body=BODY)
+
+    fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+
+
+class FakeClock:
+    """A clock that moves by ``step`` seconds every time it is read."""
+
+    def __init__(self, step: float) -> None:
+        self.now = 0.0
+        self.step = step
+
+    def __call__(self) -> float:
+        self.now += self.step
+        return self.now
+
+
+def fetch_with_min_speed(dest: Path, clock: FakeClock, sleep, bytes_per_second: float):
+    # One chunk of 100 bytes per clock step of 1 s: the download runs at 100 bytes/s, and
+    # a window of 10 s closes after 1,000 bytes (HALF).
+    with requests.Session() as session:
+        return download_file(
+            session,
+            URL,
+            dest,
+            retry=POLICY,
+            sleep=sleep,
+            chunk_size=100,
+            expected_sha1=SHA1,
+            resume=True,
+            min_speed=MinSpeed(bytes_per_second, window=10.0),
+            clock=clock,
+        )
+
+
+def test_slow_connection_is_replaced_and_resumed(mocked, tmp_path, caplog):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+    add_rest_of_file(mocked)
+    clock = FakeClock(step=1.0)
+
+    def new_connection_is_fast(_wait: float) -> None:
+        clock.step = 0.001
+
+    fetch_with_min_speed(tmp_path / "book.txt", clock, new_connection_is_fast, 200)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert "too slow" in caplog.text
+
+
+def test_source_always_slow_is_an_error_and_keeps_the_bytes(mocked, waits, tmp_path):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+    for start in (HALF, 2 * HALF):
+        mocked.get(
+            URL,
+            status=206,
+            body=BODY[start:],
+            headers={"Content-Range": f"bytes {start}-{len(BODY) - 1}/{len(BODY)}"},
+            match=[header_matcher({"Range": f"bytes={start}-"})],
+        )
+
+    with pytest.raises(SourceUnavailableError, match="too slow"):
+        fetch_with_min_speed(tmp_path / "book.txt", FakeClock(step=1.0), waits.append, 200)
+
+    # Every attempt has added its bytes: the next run continues from here.
+    assert (tmp_path / "book.txt.part").read_bytes() == BODY[: 3 * HALF]
+
+
+def test_download_at_the_minimum_speed_is_not_interrupted(mocked, waits, tmp_path):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    fetch_with_min_speed(tmp_path / "book.txt", FakeClock(step=1.0), waits.append, 100)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert waits == []
+
+
+def test_slowdown_after_a_fast_start_is_noticed(mocked, tmp_path, caplog):
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+    mocked.get(
+        URL,
+        status=206,
+        body=BODY[3 * HALF :],
+        headers={"Content-Range": f"bytes {3 * HALF}-{len(BODY) - 1}/{len(BODY)}"},
+        match=[header_matcher({"Range": f"bytes={3 * HALF}-"})],
+    )
+
+    class SlowsDown(FakeClock):
+        def __call__(self) -> float:
+            if self.now >= 10.5:
+                self.step = 1.0  # 100 bytes/s: the second window is too slow
+            return super().__call__()
+
+    # At first 200 bytes/s: the first window, 2,000 bytes, is fine. The average since the
+    # start, 3,000 bytes in 20 s, would be exactly the minimum and would not be noticed.
+    clock = SlowsDown(step=0.5)
+
+    def new_connection_is_fast(_wait: float) -> None:
+        clock.now, clock.step = 0.0, 0.5
+
+    fetch_with_min_speed(tmp_path / "book.txt", clock, new_connection_is_fast, 150)
+
+    assert (tmp_path / "book.txt").read_bytes() == BODY
+    assert caplog.text.count("too slow") == 1
+
+
+def test_min_speed_needs_resume(tmp_path):
+    with requests.Session() as session, pytest.raises(ValueError, match="resume"):
+        download_file(session, URL, tmp_path / "book.txt", min_speed=MinSpeed(200))
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Sun, 08 Nov 2026 03:04:05 GMT", datetime(2026, 11, 8, 3, 4, 5, tzinfo=UTC)),
+        ("last week", None),
+        (None, None),
+    ],
+)
+def test_last_modified_is_kept_when_the_source_sends_a_date(tmp_path, header, expected):
+    headers = {} if header is None else {"Last-Modified": header}
+    with responses.RequestsMock() as mocked, requests.Session() as session:
+        mocked.get("https://example.org/dated.txt", body=b"text", headers=headers)
+        result = download_file(session, "https://example.org/dated.txt", tmp_path / "dated.txt")
+
+    assert result.last_modified == expected

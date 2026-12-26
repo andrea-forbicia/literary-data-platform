@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.45.8",
     "pandas>=3.1.2",
     "psycopg[binary]>=3.3.10",
     "pyarrow>=26.0.1",
@@ -27,6 +28,16 @@ dev = [
     "responses>=0.26.3",
     "ruff>=0.17.5",
 ]
+# Installed only in the Spark image (docker/spark/Dockerfile): PySpark and the packages the
+# Spark jobs import. PySpark is pinned here because the jars of the image must match it.
+spark = [
+    "boto3>=1.45.8",
+    "psycopg[binary]>=3.3.10",
+    "pyspark==4.2.1",
+    "pytest>=9.2.0", # make test-spark
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -41,6 +52,6 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-    "integration: needs the PostgreSQL of make up; skipped when it is not reachable",
+    "integration: needs the services of make up; skipped when they are not reachable",
     "data: reads the local data lake ($DATA_DIR); skipped when the files are not there",
 ]

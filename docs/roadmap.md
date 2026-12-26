@@ -63,32 +63,32 @@ This phase has no Spark, Airflow, object storage or Open Library: the scripts ar
 Result: the Open Library dumps reach the data lake, Spark turns them into clean Parquet tables, and the curated layer is loaded into PostgreSQL.
 
 **Build**
-- [ ] 2.1 Document Open Library: dump schema, licence, update frequency, terms of use. Check the open points of `docs/dataset.md`: TSV format of the dumps, time of day in ratings and reading log, size of the editions dump.
-- [ ] 2.2 Start the object storage with an S3 API (SeaweedFS or Garage, to decide) with Docker Compose and create the data lake bucket.
-- [ ] 2.3 Download the Open Library dumps (authors and works first, then editions, ratings, reading log):
-  - [ ] 2.3.1 Streaming download of the large files, without loading them all in memory.
-  - [ ] 2.3.2 Retry, logging and file integrity check.
-  - [ ] 2.3.3 Resume the download if it stops halfway.
-- [ ] 2.4 Store everything in `raw/` as it arrives, partitioned by source and snapshot date (for example `raw/openlibrary/2026-11/`, `raw/gutenberg/2026-12-08/`), with one manifest per snapshot (SHA-256, source `Last-Modified`: D12).
-- [ ] 2.5 Handle the error cases:
-  - [ ] 2.5.1 Source unavailable.
-  - [ ] 2.5.2 Snapshot already downloaded (running again must not duplicate data).
-  - [ ] 2.5.3 Corrupted or incomplete file.
-  - [ ] 2.5.4 Schema changed.
-- [ ] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
-- [ ] 2.7 Open Library staging with PySpark:
-  - [ ] 2.7.0 Read the `.gz` files (not splittable: a single partition), repartition explicitly and convert to Parquet right away.
-  - [ ] 2.7.1 Extract and flatten the JSON of the dumps (last TSV column).
-  - [ ] 2.7.2 Normalise the publication dates (often free text) into a year.
-  - [ ] 2.7.3 Normalise language codes and ISBNs (10 and 13 digits).
-  - [ ] 2.7.4 Deduplicate authors and editions.
-  - [ ] 2.7.5 Apply the subset filter.
-- [ ] 2.8 Curated layer, for example: authors, works, editions, aggregated ratings, reading activity. Output in Parquet. The link with Gutenberg comes in phase 3.
-- [ ] 2.9 Load the curated layer into PostgreSQL with indexed or partitioned tables.
-- [ ] 2.10 Write sample analytical queries (for example most read authors, ratings by decade of publication).
-- [ ] 2.11 Record the choices in the README: partitions, format, data model.
-- [ ] 2.12 Tests with pytest on the download and the transformations, with a small sample.
-- [ ] Note `docs/learning/phase-2.md` written.
+- [x] 2.1 Document Open Library: dump schema, licence, update frequency, terms of use. Check the open points of `docs/dataset.md`: TSV format of the dumps, time of day in ratings and reading log, size of the editions dump.
+- [x] 2.2 Start the object storage with an S3 API (SeaweedFS: D35) with Docker Compose and create the data lake bucket.
+- [x] 2.3 Download the Open Library dumps (authors and works first, then editions, ratings, reading log):
+  - [x] 2.3.1 Streaming download of the large files, without loading them all in memory.
+  - [x] 2.3.2 Retry, logging and file integrity check.
+  - [x] 2.3.3 Resume the download if it stops halfway.
+- [x] 2.4 Store everything in `raw/` as it arrives, partitioned by source and snapshot date (for example `raw/openlibrary/2026-11/`, `raw/gutenberg/2026-12-08/`), with one manifest per snapshot (SHA-256, source `Last-Modified`: D12).
+- [x] 2.5 Handle the error cases:
+  - [x] 2.5.1 Source unavailable.
+  - [x] 2.5.2 Snapshot already downloaded (running again must not duplicate data).
+  - [x] 2.5.3 Corrupted or incomplete file.
+  - [x] 2.5.4 Schema changed.
+- [x] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
+- [x] 2.7 Open Library staging with PySpark:
+  - [x] 2.7.0 Read the `.gz` files (not splittable: a single partition), repartition explicitly and convert to Parquet right away.
+  - [x] 2.7.1 Extract and flatten the JSON of the dumps (last TSV column).
+  - [x] 2.7.2 Normalise the publication dates (often free text) into a year.
+  - [x] 2.7.3 Normalise language codes and ISBNs (10 and 13 digits).
+  - [x] 2.7.4 Deduplicate authors and editions.
+  - [x] 2.7.5 Apply the subset filter.
+- [x] 2.8 Curated layer, for example: authors, works, editions, aggregated ratings, reading activity. Output in Parquet. The link with Gutenberg comes in phase 3.
+- [x] 2.9 Load the curated layer into PostgreSQL with indexed or partitioned tables.
+- [x] 2.10 Write sample analytical queries (for example most read authors, ratings by decade of publication).
+- [x] 2.11 Record the choices in the README: partitions, format, data model.
+- [x] 2.12 Tests with pytest on the download and the transformations, with a small sample.
+- [x] Note `docs/learning/phase-2.md` written.
 
 ## Phase 3 - Entity resolution, quality and evaluation [MVP: 3.1-3.3 | Complete: 3.4-3.10]
 Result: the two sources are linked with measured precision and recall, the pipeline stops or warns when the data is not reliable, and the RAG has a quality metric.

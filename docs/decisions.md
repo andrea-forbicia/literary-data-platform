@@ -927,3 +927,527 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - `make gutenberg-load` still drops the foreign key of `rag.chunks` (CASCADE) and now
     warns about it. Rebuilding the key there was rejected: a staging load would fail
     because of a table built downstream from it.
+
+## D35. Object storage of the data lake: SeaweedFS
+
+- **Status:** accepted (step 2.2, 2026-12-24)
+- **Context:** the data lake moves from a local folder to an object storage with an S3
+  API, the interface that job ads ask for. MinIO, the usual local choice, is out: its
+  repository is archived. The storage must hold single files of 12.7 GB (the Open
+  Library editions dump) and let the downloader avoid two runs writing the same object,
+  which today relies on local lock files (D10).
+- **Decision:** SeaweedFS 4.59, image `chrislusf/seaweedfs:4.59`, in Docker Compose with
+  `weed mini` (all the components in one process, meant for a single node). One bucket,
+  created at startup. Only the S3 port is published, on 127.0.0.1. The code uses only
+  the S3 API, never the SeaweedFS clients.
+- **Alternatives considered:**
+  - *Garage 2.6.0.* Lighter (image of about 27 MB compressed against 300 MB) and simple
+    to run on one node. Rejected for two limits listed in its own documentation: no
+    conditional writes (`If-None-Match`), which its design without a consensus
+    algorithm makes impossible, and uploads that slow down with the square of the number
+    of blocks and can stall on very big objects (larger blocks mitigate it). Its licence
+    is AGPL v3, against Apache 2.0.
+  - *Keeping the local folder.* Enough for one PC, but it does not show the
+    architecture of a real data lake.
+- **Consequences:**
+  - `If-None-Match: *` can replace the lock files: the object is written only if it does
+    not exist, and the check and the write are atomic. To design in step 2.3.
+  - More moving parts to understand: master (where the volumes are), volume server (the
+    bytes), filer (names and folders), S3 gateway (the API).
+  - Objects are packed into volumes of about 1 GB; `S3_MAX_VOLUMES` (100) keeps the data
+    lake near its 100 GB budget.
+  - One copy of the data on one disk: no redundancy. Acceptable, because the raw data
+    can be downloaded again.
+  - Spark over `s3a` is declared to work by the SeaweedFS README; to be checked here in
+    step 2.7.
+
+## D36. S3 client in Python: `boto3`
+
+- **Status:** accepted (step 2.3, 2026-12-24)
+- **Context:** the ingestion writes files of up to 12.7 GB to the object storage (D35)
+  through the S3 API: it needs multipart uploads and conditional writes.
+- **Decision:** `boto3`, the official AWS client, pointed at SeaweedFS with
+  `endpoint_url`. Against AWS the same code needs only another configuration.
+- **Alternatives considered:**
+  - *`s3fs`.* S3 seen as a file system (`open`, `read`, `write`), and pandas reads
+    `s3://` paths through it. Rejected for the ingestion: it hides the S3 operations
+    (multipart, conditional headers) that this step has to control and explain.
+- **Consequences:**
+  - More explicit code than with `s3fs`, which can still be added later if reading
+    Parquet with pandas needs it.
+  - Spark does not use this client: it reads S3 through its own `s3a` connector.
+
+## D37. Path of the dumps: local disk first, then the object storage
+
+- **Status:** accepted (step 2.3, 2026-12-24)
+- **Context:** the dumps are up to 12.7 GB and take from minutes to about an hour, so a
+  download must resume after an interruption, and `raw/` must hold only whole, verified
+  files. archive.org accepts `Range` with `If-Range` and publishes the SHA-1 of every file.
+- **Decision:** download to a temporary folder on the local disk, resume there, compare
+  the SHA-1 with the published one, and only then upload to `raw/` with a conditional
+  write. The downloader of phase 1 (D7-D10) is extended, not replaced.
+- **Alternatives considered:**
+  - *Streaming from the source straight into a multipart upload.* No local disk needed
+    and closer to a cloud worker without storage. Rejected: a resumed run has lost the
+    running checksum and cannot read back the parts of an unfinished upload, so the file
+    could be verified only after it is visible in `raw/`.
+- **Consequences:**
+  - Temporary disk space for the file being processed.
+  - The `ETag` is kept next to the `.part` file and sent as `If-Range`: if the file
+    changes at the source, the download starts over instead of mixing two versions.
+  - Resuming requires a published checksum: after a power cut the end of a `.part` file
+    may be damaged, and nothing else would notice.
+  - A wrong checksum deletes the `.part` file and stops the run, without a retry.
+
+## D38. Writing to `raw/`: explicit multipart upload, completed only if the key is free
+
+- **Status:** accepted (step 2.3, 2026-12-24)
+- **Context:** two runs can store the same dump at the same time, and `flock` (D10) does
+  not exist on an object storage. `raw/` must never be overwritten, nor show a file
+  before it is whole.
+- **Decision:** the create, upload part and complete calls of S3, with
+  `If-None-Match: *` on the last one, the call that makes the object visible. The loser
+  gets HTTP 412 and deletes its parts. The SHA-256 is saved in the metadata of the
+  object: the same content is skipped, a different one is an error.
+- **Alternatives considered:**
+  - *`upload_file` of boto3.* One line, with parallel parts. Rejected: it does not accept
+    `If-None-Match` (checked in s3transfer on 2026-12-24).
+  - *Checking with `head_object` and then writing.* Not safe alone: another run can write
+    between the two calls. It is used only to avoid a useless upload.
+- **Consequences:**
+  - Parts are sent one at a time: simpler and with little memory, but slower than in
+    parallel.
+  - A run killed with `kill -9` cannot delete its parts: they stay until someone aborts
+    the upload.
+  - The integration tests use a real SeaweedFS, in CI too, with a service container like
+    the one of PostgreSQL (D33): a simulated S3 would not prove that the condition is
+    atomic.
+
+## D39. Snapshot manifest: written once, when the snapshot is complete
+
+- **Status:** accepted (step 2.4, 2026-12-24)
+- **Context:** the dumps of a snapshot arrive in separate runs, so a reader of `raw/`
+  cannot tell a complete snapshot from a partial one. Checksums and origin are in the
+  metadata of each object, to be read one by one, without the date of the source file.
+- **Decision:** a separate command, `make openlibrary-manifest`, writes
+  `raw/openlibrary/<date>/manifest.json` when all five dumps are stored and still match
+  the size and SHA-1 published by the source. Its presence means "complete", like the
+  `_SUCCESS` file of Spark. It is written with the same condition as the dumps (D38) and
+  holds, for each file, size, SHA-256, source SHA-1, URL, source `Last-Modified` and the
+  time it was stored.
+- **Alternatives considered:**
+  - *Rewriting the manifest after every dump.* Always up to date, even halfway. Rejected:
+    it has to be overwritten, against the rule of `raw/`, and two loads at the same time
+    can lose each other's line.
+- **Consequences:**
+  - No manifest until the last dump is stored, editions included.
+  - The content does not include the time of the run, so a second run gives the same
+    bytes and is a skip.
+  - If the source publishes a dump again after the load, the manifest is refused: a person
+    decides which version to keep.
+  - The source date is `mtime` of the archive.org listing. On 2026-12-24 it was equal to
+    the `Last-Modified` header (checked on ratings).
+  - The SHA-256 is the one computed during the download: the command does not read the
+    files again.
+
+## D40. Gutenberg raw files: in the object storage too, not on the local disk
+
+- **Status:** accepted (step 2.4, 2026-12-24)
+- **Context:** after step 2.3 the raw layer was in two places: Open Library in the object
+  storage, Gutenberg (the catalogue and 21 texts, 17 MB) in `$DATA_DIR/raw/`.
+- **Decision:** the object storage is the only raw layer. The Gutenberg downloads go through
+  `$DATA_DIR/downloads/gutenberg/<date>/`, are uploaded with the conditional write of D38,
+  and the local copy is deleted. `make gutenberg-manifest` closes the snapshot when the
+  catalogue and the text of every book in `rag_books.csv` are stored (D39). The staging
+  reads the files listed in the manifest and compares each with its SHA-256.
+- **Alternatives considered:**
+  - *Keep the local files and copy them to the object storage.* Little code, and phase 1
+    unchanged. Rejected: two copies that can diverge, with the staging still reading the
+    local one, so the copy in the object storage would be a backup that nobody reads.
+- **Consequences:**
+  - One layout and one manifest format for both sources (`raw_layer.py`). In phase 4 the
+    Airflow tasks need no shared folder to read `raw/`.
+  - `make gutenberg-staging` needs `make up`. It stops on the latest snapshot if that has no
+    manifest, instead of using an older one (same reason as the D24 update).
+  - The staging keeps the raw files in memory: fine for 17 MB, not for the Open Library
+    dumps, which Spark reads (step 2.7).
+  - A file already in `downloads/` for a past date is uploaded under that date. This is how
+    an upload that failed is completed, and how the snapshot of 2026-12-08 was moved without
+    code written only for it.
+  - The downloader now keeps the `Last-Modified` of the source. It was not kept on
+    2026-12-08, so it is null in the manifest of that snapshot, and also when a run uploads a
+    file downloaded by an earlier one.
+  - Later steps (chunks, tests) look for the latest *staged* texts, no longer for the raw
+    ones.
+
+## D41. Very slow connections: a minimum speed, then reconnect and resume
+
+- **Status:** accepted (step 2.5, 2026-12-25)
+- **Context:** on 2026-12-24 a connection to archive.org averaged about 0.10 MB/s for over
+  an hour while downloading the authors. The 30-second timeout did not fire: it measures
+  the silence between two reads, and a few bytes are enough to restart it. Stopping the
+  command and running it again brought the speed back to 1.8 MB/s.
+- **Decision:** the downloader measures the average speed over consecutive windows of 60
+  seconds. Below `OPENLIBRARY_MIN_SPEED_KB` it closes the connection and resumes from the
+  last byte on a new one, as it already does when a connection drops (D37). It counts as
+  one of the 5 attempts. The starting value, 200 KB/s, is between the speed of the stuck
+  connection (about 100) and the slowest healthy download (about 1,600).
+- **Alternatives considered:**
+  - *Restart by hand.* No code, and the dumps come out once a month. Rejected: under
+    Airflow (phase 4) nobody watches the terminal, and a stuck download gives no error.
+  - *A maximum duration for the whole download.* Simpler, but the right value depends on
+    the size of the file: ratings is 10 MB, editions 12.7 GB.
+- **Consequences:**
+  - If the source is slow on every connection, the run stops with an error after 5
+    attempts. The bytes are kept, and the next run continues from there.
+  - The attempts are counted over the whole file, not reset when some bytes arrive: a
+    source that is always slow must end in an error, not in an endless loop.
+  - On a network slower than the minimum the setting must be lowered; 0 turns it off.
+  - Only with resume: without it, every reconnection would start from zero.
+  - The speed is checked when a chunk is complete, so the dumps are read 64 KiB at a time
+    instead of 1 MiB.
+
+## D42. Change of schema in the dumps: a check on a sample, before Spark
+
+- **Status:** accepted (step 2.5, 2026-12-25)
+- **Context:** the SHA-1 proves that a dump is the file the source published, not that its
+  structure is the one our code reads. The dumps have no header, so a new or moved column
+  would be read as another one without an error.
+- **Decision:** `make openlibrary-schema` reads the first 10,000 rows of every dump and
+  checks the number of columns, a pattern for each column, and the presence and type of the
+  JSON fields the project uses. It stops if more than 1% of the rows break a rule, or if a
+  field is in less than 1% of them.
+- **Alternatives considered:**
+  - *Only inside Spark, on every row.* Complete, and in one place. Rejected as the only
+    check: a change of structure would come out after minutes of work on 62.7 GB. Counting
+    the bad rows of the whole file still belongs to the staging (step 2.7).
+- **Consequences:**
+  - The two checks answer different questions: here "is this still the same format?", in
+    staging "how many rows are dirty?".
+  - Only the start of the file is read: a change that begins further on is seen in staging.
+  - A new JSON field is not a problem. A field we use that disappears is.
+  - The check does not touch `raw/` or the manifest: a snapshot with a new structure is
+    complete, and stays stored until the code can read it.
+  - A renamed column of the Gutenberg catalogue is found by its header, in the staging.
+
+## D43. The three layers, and where the Open Library ones are stored
+
+- **Status:** accepted (step 2.6, 2026-12-25)
+- **Context:** Spark (step 2.7) is about to write its first tables. What each layer holds
+  must be agreed first, and so must the place: `raw/` is in the object storage (D40), the
+  Gutenberg staging on the local disk (D19).
+- **Decision:** three layers, each built only from the one before:
+
+  | Layer | Content | Rule |
+  | --- | --- | --- |
+  | `raw` | files as they arrive | written once, never changed (D38, D39) |
+  | `staging` | the same data, clean and typed, one table per entity | can always be rebuilt from `raw` |
+  | `curated` | tables ready for analysis | can always be rebuilt from `staging` |
+
+  Staging and curated of Open Library are Parquet in the object storage, next to `raw/` and
+  under the same snapshot date:
+
+  ```
+  s3://$S3_BUCKET/raw/openlibrary/<date>/<file>
+  s3://$S3_BUCKET/staging/openlibrary/<date>/<table>/
+  s3://$S3_BUCKET/curated/openlibrary/<date>/<table>/
+  ```
+
+- **Alternatives considered:**
+  - *Parquet on the local disk, as for Gutenberg.* Simpler, and a rename is atomic there.
+    Rejected: the data lake would stay split in two, the Airflow tasks of phase 4 would
+    need a shared folder, and Spark needs the S3 libraries anyway to read `raw/`.
+- **Consequences:**
+  - A mistake in the cleaning is fixed in the code and the layers are rebuilt, without
+    downloading 17.8 GB again.
+  - S3 has no rename, and Spark normally writes to a temporary folder and renames it. How a
+    table is committed, and how a reader knows that it is complete, is settled in step 2.7.
+  - The Gutenberg staging (17 MB, pandas) stays on the local disk for now.
+
+## D44. Spark 4.2.1, in an image of our own
+
+- **Status:** accepted (step 2.7, 2026-12-25)
+- **Context:** the staging of Open Library (62.7 GB uncompressed for the editions alone) is
+  done with PySpark in Docker. Version and image had to be chosen.
+- **Decision:** Spark 4.2.1 in `local[8]` mode, in an image built from `python:3.12-slim`
+  with Java 21, PySpark from `uv.lock` (dependency group `spark`) and the S3A libraries,
+  downloaded from Maven Central and checked with their SHA-256.
+- **Alternatives considered:**
+  - *Spark 3.5.10.* The last version of line 3, with more examples around. Rejected: it is
+    the old line, and by default a failed conversion silently becomes `NULL`. Spark 4
+    raises an error (ANSI mode), so `try_cast` marks the places where bad data is expected.
+  - *Spark 4.3.0.* The newest, but two months old and without a bug-fix release yet.
+  - *The official image `spark:4.2.1-python3`.* Nothing to build for Spark itself. Rejected:
+    it is based on Ubuntu 22.04 with Python 3.10, while the project needs 3.12, and the S3A
+    libraries would have to be added anyway.
+- **Consequences:**
+  - The project code runs in the image with the same Python and the same locked versions.
+    PySpark and Java are not needed on the development machine.
+  - PySpark, `hadoop-aws` and the AWS SDK must be updated together: 4.2.1, 3.5.0 and 2.35.4.
+  - The AWS SDK alone is 686 MB, so the image is not small. The alternative would be
+    choosing its modules by hand, with errors that show up only at run time.
+  - The container lives as long as a job. `src/` is mounted read-only, so a change in the
+    code needs no new build.
+  - S3A reads the keys from the environment: Spark settings are visible in the command line
+    of the Java process.
+
+## D45. Writing tables with Spark: plain Parquet and the S3A magic committer
+
+- **Status:** accepted (step 2.7.0, 2026-12-26)
+- **Context:** Spark writes a table as many files at the same time. To hide them until the
+  job is over it writes them in a temporary folder and renames it, but S3 has no rename: it
+  is a copy and a delete of every file, slow and not atomic.
+- **Decision:** Parquet files written with the magic committer of S3A. Each task uploads its
+  files with a multipart upload and does not complete it; the end of the job completes them
+  all, then writes `_SUCCESS`. Readers must look for `_SUCCESS`. A complete table is not
+  written again unless asked (`FORCE=1`).
+- **Alternatives considered:**
+  - *Apache Iceberg.* A metadata file lists the files of a table, so a new version appears
+    all at once, with history and updates of single rows. Rejected for now: one more tool
+    and a catalogue to run, not in the roadmap, while these tables have one writer, are
+    rebuilt once a month and can always be made again from `raw/`.
+  - *The default committer of Spark.* Works, but renames.
+  - *The directory committer of S3A.* No rename either, but every task first writes its
+    files on the local disk.
+- **Consequences:**
+  - The uploads are completed a few at a time, so for a moment only a part of the files is
+    visible: this is what `_SUCCESS` is for.
+  - `FORCE=1` deletes the old table before writing the new one: if the job fails, there is
+    no table until the next run.
+  - The records are the first stage of staging: the dump as it is, only split into columns
+    and divided into files. The gzip is read by one task, once.
+  - The rows are divided by the hash of their key, not at random: the content of each file
+    does not change if a task is repeated.
+- **Update (2026-12-26), from the code review of phase 2:**
+  - *Checks before a table counts as complete.* Spark writes `_SUCCESS` before the counts can be
+    compared. If more than 1% of the rows of a dump are discarded (the limit of D42), the dump
+    is empty or the stored rows are not the ones written, the job now removes `_SUCCESS` and
+    stops. Before, a dump with another structure gave an empty table marked as complete. A
+    field with another type is not a discarded row: it becomes NULL and is only reported.
+  - *`FORCE=1` interrupted halfway.* `_SUCCESS` is removed from all the tables asked for before
+    the first one is written, so the next run finishes the work instead of mixing old and new
+    tables. A missing input stops the run before anything is removed.
+  - *Two jobs on the same table at the same time are not prevented.* There is one writer, by
+    design; with `make` the second one probably fails only because port 4040 is taken. Airflow
+    (phase 4) must allow one run at a time for each DAG.
+
+## D46. Open Library staging model: one row per entity, lists as array columns
+
+- **Status:** accepted (step 2.7.1, 2026-12-26)
+- **Context:** editions and works have fields with several values (authors, languages, ISBNs,
+  subjects, publishers), and most fields can be missing.
+- **Decision:** five tables (`authors`, `works`, `editions`, `ratings`, `reading_log`). A field
+  with several values is an array column. The bridge tables are built in the curated layer
+  (step 2.8), where the questions decide which ones are needed.
+- **Alternatives considered:**
+  - *Bridge tables in the staging, as for Gutenberg (D20).* The same model for both sources.
+    Rejected: the Gutenberg staging goes straight into PostgreSQL, where arrays are awkward;
+    here there is a curated layer in between. The JSON would be parsed once for every bridge
+    table, or kept in memory, and cleaning is simpler with one row per entity.
+- **Consequences:**
+  - The two staging layers have different models: the curated layer makes them alike.
+  - A missing list is an empty array and a missing text is NULL.
+  - The JSON schema is written in the code, not inferred. A field with another type becomes
+    NULL and is counted; text that is not JSON is discarded and counted.
+  - Elements without a value and repetitions inside a list are removed.
+
+## D47. Publication year from free text: one plausible year, NULL when in doubt
+
+- **Status:** accepted (step 2.7.2, 2026-12-26)
+- **Context:** the publication date is free text: 109,306 different values in the 55.6
+  million dates of the editions. 99.76% contain exactly one group of four digits; the others
+  have none (`[n.d.]`, `200u`) or more than one (`between 1995 and 1999`).
+- **Decision:** look for groups of exactly four digits, keep those between 1450 and the year
+  after the snapshot, and use the year only if a single one is left. The original text stays
+  in its own column.
+- **Alternatives considered:**
+  - *An estimated year with its precision* (`200u` gives 2000, "decade"). It would save some
+    dates for the analyses by decade. Rejected: whoever forgets the precision sees false
+    peaks in 1900 and 2000, for about 0.2% of the dates.
+  - *A date format for each form.* Rejected: tens of formats and languages, to obtain a day
+    and a month that no question needs.
+- **Consequences:**
+  - Every year in the table is written in the source. A year with a doubt mark (`1565?`) is
+    taken as it is.
+  - Years of another calendar without the Gregorian one (`5753`) become NULL.
+  - Books printed before 1450, in Asia for example, have no year.
+  - A plausible but wrong year is not detected.
+
+## D48. ISBNs: only valid ones, all as ISBN-13
+
+- **Status:** accepted (step 2.7.3, 2026-12-26)
+- **Context:** an edition can have ISBN-10, ISBN-13, both or none. 6.7 million editions have
+  only an ISBN-10, so comparing the ISBN-13 alone would miss them. A small part of the values
+  is not valid (numbers in `docs/metrics.md`).
+- **Decision:** one array column, `isbn_13`. The check digit is verified, every valid ISBN-10
+  is converted (978 in front, new check digit) and repetitions disappear. The values that are
+  not valid are dropped and counted for each edition in `invalid_isbns`.
+- **Alternatives considered:**
+  - *Two clean columns.* Closer to the source. Rejected: every comparison would need both
+    columns and the conversion.
+  - *A Python function (UDF) for the check digit.* Easier to read. Rejected: every value would
+    travel from Java to Python and back, for 50 million values; the Spark functions stay
+    inside the Java process.
+- **Consequences:**
+  - Looking for an ISBN-10 requires converting it first.
+  - The original values are still in the Parquet records.
+  - A valid ISBN is not necessarily the right one: the check digit finds typing mistakes, not
+    an ISBN copied from another book.
+  - Ten equal digits pass the check of the ISBN-10 and are excluded explicitly.
+  - Languages: `und` becomes a missing value; `cmn` and `yue` become `chi`, the only code for
+    Chinese in the MARC list; the retired `esp` and `gae` become `epo` and `gla`.
+
+## D49. Duplicate authors and editions: listed, not deleted
+
+- **Status:** accepted (step 2.7.4, 2026-12-26)
+- **Context:** the identifiers of Open Library are all different, but different records can
+  describe the same book or person. The signals are weak: of the pairs of editions with the
+  same ISBN only 65% have the same title, and "John Smith" is 103 authors.
+- **Decision:** two small tables, `edition_duplicates` and `author_duplicates`, with the
+  identifier of the duplicate and the one of the canonical record, the oldest of its group.
+  Two editions are duplicates if they have the same ISBN and the same title, two authors if
+  they have the same name and the same year of birth. Names and titles are compared without
+  case, spaces and punctuation.
+- **Alternatives considered:**
+  - *Delete the duplicates.* Smaller tables. Rejected: works, ratings and reading log point to
+    records that would no longer exist, and a mistake of the rule would delete a real book.
+  - *A `canonical_id` column in authors and editions.* Nothing to join. Rejected: finding the
+    groups needs the finished table, so every change of the rule would parse the JSON again.
+    The curated layer can add the column.
+- **Consequences:**
+  - Whoever counts books or authors must use these tables; the curated layer does it once.
+  - The rule prefers to miss a duplicate rather than to join two different records. It does
+    not see different spellings (`André` and `Andre`), authors without a birth date (87%) or
+    editions without an ISBN (37%).
+  - Two people with the same name born in the same year are joined by mistake.
+  - An edition with several ISBNs is compared only by the smallest, so the groups do not
+    overlap and one pass is enough.
+  - The tables must be rebuilt after `authors` or `editions`.
+
+## D50. Subset for the curated layer: works of the period, or with readers
+
+- **Status:** accepted (step 2.7.5, 2026-12-26); it refines D1
+- **Context:** D1 chose English fiction of about 1800-1930. Measured on the whole snapshot:
+
+  | Filter | Works | Editions | Ratings |
+  | --- | --- | --- | --- |
+  | everything | 42,129,289 | 55,672,000 | 1,067,745 |
+  | English, 1800-1930, fiction | 39,109 | 632,554 | 22,903 |
+  | English, 1800-1930 | 2,032,857 | 3,816,798 | 31,694 |
+  | in the ratings or in the reading log | 3,388,084 | 8,111,499 | 1,067,745 |
+  | one of the last two | 5,292,175 | 10,889,517 | 1,067,745 |
+
+- **Decision:** the works with an English edition whose first year is in 1800-1930, or that
+  appear in the ratings or in the reading log. No filter by genre. The table `subset_works`
+  lists them and says which of the two conditions they meet; the staging stays complete.
+- **Alternatives considered:**
+  - *Only the period.* Smaller and closer to D1. Rejected: it keeps 3% of the ratings, too few
+    for the analyses by decade, and loses *Persuasion*, one of the RAG books, because an
+    edition with a wrong date makes it a work of 1789.
+  - *The genre too, as in D1.* Rejected: 51% of the works have no subject, so most of the
+    losses would be invisible.
+- **Consequences:**
+  - About an eighth of the works and a fifth of the editions.
+  - The first year of a work depends on its worst-dated edition.
+  - Editions without a work (3%) are never in the subset.
+  - The filter of phase 3 for the linking can use `in_period`.
+
+## D51. Curated model of Open Library: a star schema
+
+- **Status:** accepted (step 2.8, 2026-12-26)
+- **Context:** the curated layer must answer analytical questions (most read authors, ratings
+  by decade), feed the API and, in phase 7, the text-to-SQL.
+- **Decision:** a star schema on the works of the subset (D50). Dimensions `works`, `authors`
+  and `editions`; bridges `work_authors`, `edition_languages` and `edition_isbns`; facts
+  `ratings` and `reading_log`, one row for each event. On top of them `work_stats`, one row
+  for each work with its counts.
+- **Alternatives considered:**
+  - *Only aggregated tables.* Simple and fast queries. Rejected: the detail is lost, and every
+    new question needs a new table. A total can be computed from the detail, not the opposite.
+- **Consequences:**
+  - Most questions need a few joins, and the bridges are a trap: joining the ratings to the
+    authors counts the rating of a work with two authors twice. `work_stats` aggregates every
+    table before joining it.
+  - Every identifier in a bridge or a fact exists in its dimension. An edition that is not
+    there becomes NULL in the facts, and the event keeps its work.
+  - Duplicate authors are replaced by the canonical one. Duplicate editions stay, with
+    `canonical_edition_id`: the canonical record is often under another work.
+  - No calendar dimension: PostgreSQL extracts year and month from a date, and the project has
+    no holidays or fiscal years.
+  - Subjects and publishers stay in the staging until a question needs them.
+
+## D52. Open Library in PostgreSQL: keys after COPY, reading log partitioned by year
+
+- **Status:** accepted (step 2.9, 2026-12-26)
+- **Context:** step 2.9 loads the nine curated tables (D51), about 61 million rows, against
+  the 700,000 of Gutenberg. The largest one is `reading_log`: 13.3 million events between
+  2017 and 2026, from 5,485 to 2.5 million a year.
+- **Decision:** the method of D24 and D25 (DDL in `.sql` files, `COPY`, one transaction), with
+  three changes for the volume: Parquet files are read one at a time and sent in batches of
+  CSV; keys and indexes are added after the rows; `reading_log` is partitioned by year
+  (`PARTITION BY RANGE (date)`), with one index on `work_id` for each partition.
+- **Alternatives considered:**
+  - *One `reading_log` table with indexes only.* Simpler, and enough at this size. Rejected to
+    learn and measure partitioning: the comparison on the same query decides whether the gain
+    is real, and is recorded in `docs/metrics.md`.
+- **Consequences:**
+  - A query with a filter on the date reads only the partitions of those years (partition
+    pruning). A query without it, such as the readers of one work, looks in all of them.
+  - The loader creates the partitions from 2017 to the year of the snapshot. There is no
+    default partition: a date outside these years stops the load.
+  - The facts have no primary key: the source does not identify the events.
+  - The columns `edition_id` of the facts have a foreign key but no index: it would only help
+    queries that start from an edition, or deletions, and there are none.
+  - The tables are dropped without CASCADE: a view or a table that depends on them stops the
+    load, instead of disappearing.
+  - The old tables are locked until the end of the load, which takes longer than for
+    Gutenberg. If the API must answer in the meantime, the new tables can be filled under
+    another name and swapped at the end.
+- **Update (2026-12-26), measured:** partitioning stays. Queries on one year or one month are
+  2.5 and 3.7 times faster than on a single table, and an index on the date of the single
+  table does not close the gap, because the rows are not stored in order of date. Queries
+  without a date are about the same. The times are all under half a second: at this size it is
+  a gain, not a need (`docs/metrics.md`).
+
+## D53. Suspected bulk import in ratings and reading log: left out of the analyses
+
+- **Status:** accepted (step 2.10, 2026-12-26)
+- **Context:** 46% of the ratings are of 2026. From May to September 2026 there are 420,639
+  ratings (39% of the total) all of 4 stars and with no edition, against a few dozen in most
+  other months; in July and August they reach about 12,000 a day, almost each one on a
+  different work. In the same months 423,377 rows of the reading log are 'Already Read' with
+  no edition. The source says nothing about the users, so an automatic import is our
+  hypothesis, not a fact.
+- **Decision:** the analytical queries leave them out with a filter written in the query:
+  rating 4, no edition, from 2026-05-01 to 2026-09-30; for the reading log, 'Already Read', no
+  edition, same dates. The tables keep every row.
+- **Alternatives considered:**
+  - *Keep them all.* Faithful to the source and simpler. Rejected: the counts of the works
+    from 1960 on would be up to twice as large, and the reader of the result would not know.
+- **Consequences:**
+  - Some real events are lost too; in the reading log more, because there is no rating to
+    confirm the pattern.
+  - `work_stats` still counts them: it is not used for these two questions.
+  - The rule is repeated in every query. Phase 3 (data checks) is the place to turn it into a
+    flag, and to notice the next jump in the counts.
+
+## D54. Spark tests in CI: a separate job that builds our image
+
+- **Status:** accepted (step 2.12, 2026-12-26)
+- **Context:** the 78 tests of the Spark jobs run in the Spark container (`make test-spark`),
+  and `make test` skips them because the `.venv` has no PySpark. The CI only ran `make test`: a
+  change that breaks a transformation would have stayed green.
+- **Decision:** a second job, `test-spark`, copies `.env.example` to `.env` and runs
+  `make test-spark`: it builds the image of `docker/spark/Dockerfile`, starts SeaweedFS with
+  Compose and runs the tests.
+- **Alternatives considered:**
+  - *PySpark and Java installed on the CI machine, in the existing job.* No image to build.
+    Rejected: another environment than the one of the jobs, with the versions of the S3
+    libraries written in two places.
+- **Consequences:**
+  - The same command and the same image locally and in CI. A broken Dockerfile, Compose file or
+    `.env.example` is found too.
+  - The image is large (2.85 GB) and is built from zero at every run. If the time measured on
+    GitHub is a problem, the layers can be cached.
+  - The two jobs run at the same time. A pull request is blocked by a red `test-spark` only if
+    the check is added to the required ones of the ruleset on `main`.

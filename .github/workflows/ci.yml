@@ -37,8 +37,24 @@ jobs:
           --health-timeout 5s
           --health-retries 12
 
-    # Read by the tests (tests/conftest.py). REQUIRE_POSTGRES=1: an unreachable server
-    # fails the tests instead of skipping them, so the check cannot pass by silence.
+      # Object storage for the integration tests (D38): the same image as compose.yaml.
+      # Its default command starts the whole SeaweedFS in one process.
+      seaweedfs:
+        image: chrislusf/seaweedfs:4.59
+        env:
+          AWS_ACCESS_KEY_ID: literary
+          AWS_SECRET_ACCESS_KEY: ci-only
+        ports:
+          - 8333:8333
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:8333/healthz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    # Read by the tests (tests/conftest.py). REQUIRE_POSTGRES=1 and REQUIRE_S3=1: an
+    # unreachable server fails the tests instead of skipping them, so the check cannot
+    # pass by silence.
     env:
       POSTGRES_USER: literary
       POSTGRES_PASSWORD: ci-only
@@ -46,6 +62,11 @@ jobs:
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: "5432"
       REQUIRE_POSTGRES: "1"
+      S3_ENDPOINT_URL: http://127.0.0.1:8333
+      S3_ACCESS_KEY_ID: literary
+      S3_SECRET_ACCESS_KEY: ci-only
+      S3_BUCKET: literary-data-lake
+      REQUIRE_S3: "1"
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -64,3 +85,21 @@ jobs:
 
       - name: Test
         run: make test
+
+  # The tests of the Spark jobs, in the image the jobs really use (D54). A job of its own:
+  # it runs at the same time as the other one, which does not have to wait for the image.
+  test-spark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Compose reads its settings from .env. The example is enough: the object storage is
+      # created by this job and thrown away with it, so its password is not a secret.
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      # Builds the image, starts SeaweedFS, waits until it is healthy and runs pytest.
+      - name: Test
+        run: make test-spark

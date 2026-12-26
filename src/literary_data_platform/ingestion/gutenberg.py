@@ -3,13 +3,17 @@
 Only the CSV catalogue is downloaded (decision D11). It is stored as it arrives,
 still gzip-compressed, under the date of the download (decision D12)::
 
-    $DATA_DIR/raw/gutenberg/<YYYY-MM-DD>/pg_catalog.csv.gz
+    s3://$S3_BUCKET/raw/gutenberg/<YYYY-MM-DD>/pg_catalog.csv.gz
+
+It goes through ``$DATA_DIR/downloads/gutenberg/<date>/`` first, as the Open Library dumps
+(decision D40). If the upload fails, the local copy stays there and the next run for the
+same date uploads it without downloading it again.
 
 Running again on the same date skips the file; running on another date stores a new
 copy. The mirror only serves the current catalogue, so the snapshot date must be
-today (UTC): an older or future date is refused, unless its file is already there,
-in which case it is skipped. Otherwise today's file would be stored under a date it
-never had. Run it with ``make gutenberg-catalog`` or::
+today (UTC): an older or future date is refused, unless its file is already stored
+(a skip) or waiting on the local disk (an upload). Otherwise today's file would be stored
+under a date it never had. Run it with ``make gutenberg-catalog`` or::
 
     python -m literary_data_platform.ingestion.gutenberg [--date YYYY-MM-DD]
 """
@@ -26,8 +30,18 @@ import requests
 
 from literary_data_platform.config import SettingError, load_env_file, require_env, require_path
 from literary_data_platform.ingestion.download import DownloadError, DownloadResult, download_file
+from literary_data_platform.object_storage import (
+    STORAGE_ERRORS,
+    object_metadata,
+    s3_client,
+    s3_settings,
+)
+from literary_data_platform.raw_layer import snapshot_prefix, store_download
 
 logger = logging.getLogger(__name__)
+
+# Name of the source in the raw layer.
+SOURCE = "gutenberg"
 
 # Where the catalogue lives on every Project Gutenberg mirror, and its file name.
 CATALOG_PATH_ON_MIRROR = "cache/epub/feeds/pg_catalog.csv.gz"
@@ -39,9 +53,19 @@ def catalog_url(mirror_url: str) -> str:
     return f"{mirror_url.rstrip('/')}/{CATALOG_PATH_ON_MIRROR}"
 
 
+def download_dir(data_dir: Path, snapshot: date) -> Path:
+    """Local folder where the files of a snapshot wait to be uploaded."""
+    return data_dir / "downloads" / SOURCE / snapshot.isoformat()
+
+
 def catalog_path(data_dir: Path, snapshot: date) -> Path:
-    """Path of the catalogue in the raw layer for a snapshot date."""
-    return data_dir / "raw" / "gutenberg" / snapshot.isoformat() / CATALOG_FILE_NAME
+    """Local path of the catalogue, before it is uploaded."""
+    return download_dir(data_dir, snapshot) / CATALOG_FILE_NAME
+
+
+def catalog_key(snapshot: date) -> str:
+    """Key of the catalogue in the raw layer for a snapshot date."""
+    return snapshot_prefix(SOURCE, snapshot) + CATALOG_FILE_NAME
 
 
 class SnapshotDateError(ValueError):
@@ -56,7 +80,7 @@ def utc_today() -> date:
 def download_catalog(
     session: requests.Session, mirror_url: str, data_dir: Path, snapshot: date, today: date
 ) -> DownloadResult:
-    """Download the catalogue for ``snapshot``, unless it is already there.
+    """Download the catalogue for ``snapshot`` to the local disk, unless it is there.
 
     Args:
         session: HTTP session.
@@ -107,22 +131,29 @@ def main(
         data_dir = require_path("DATA_DIR", environ)
         mirror_url = require_env("GUTENBERG_MIRROR_URL", environ)
         user_agent = require_env("HTTP_USER_AGENT", environ)
+        storage = s3_settings(environ)
     except SettingError as exc:
         logger.error("%s", exc)
         return 1
 
+    client = s3_client(storage)
+    key = catalog_key(snapshot)
     with requests.Session() as session:
         session.headers["User-Agent"] = user_agent
         try:
+            if object_metadata(client, storage.bucket, key) is not None:
+                logger.info("Skipping the catalogue: s3://%s/%s exists", storage.bucket, key)
+                return 0
             result = download_catalog(session, mirror_url, data_dir, snapshot, today)
-        except (DownloadError, SnapshotDateError) as exc:
-            logger.error("Catalogue not downloaded: %s", exc)
+            store_download(client, storage.bucket, key, result)
+        except (DownloadError, SnapshotDateError, *STORAGE_ERRORS) as exc:
+            logger.error("Catalogue not stored: %s", exc)
             return 1
 
     logger.info(
-        "Catalogue %s: %s (%d bytes, sha256 %s)",
-        "downloaded" if result.downloaded else "already present",
-        result.path,
+        "Catalogue in s3://%s/%s (%d bytes, sha256 %s)",
+        storage.bucket,
+        key,
         result.size_bytes,
         result.sha256,
     )

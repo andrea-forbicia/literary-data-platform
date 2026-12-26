@@ -45,7 +45,7 @@ The project is first of all for **learning**: in an interview I must be able to 
 - Running `terraform apply` or `destroy`, any `gcloud` command, or creating cloud resources.
 - Using paid APIs.
 - `git push --force`, rewriting history, deleting branches.
-- Downloading more than 5 GB of data at once. The Open Library editions dump alone should exceed this threshold (to be checked in step 2.1).
+- Downloading more than 5 GB of data at once. The Open Library editions dump alone exceeds this threshold (12.7 GB, step 2.1).
 
 ## Development machine
 
@@ -74,8 +74,8 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 | Vector database | pgvector 1.0.0 inside PostgreSQL | decided (phase 0) |
 | Embeddings | sentence-transformers, `BAAI/bge-small-en-v1.5` (384 dimensions, 512 tokens) | decided (phase 1, step 1.7: D3) |
 | LLM | Ollama 0.40.19, `llama3.1:8b` | decided (phase 1, step 1.7: D3) |
-| Data lake | Object storage with an S3 API. MinIO community is no longer maintained: alternatives SeaweedFS or Garage. The code uses the S3 API, so the backend changes only through configuration | to decide (phase 2) |
-| Transformation | PySpark in Docker | decided |
+| Data lake | SeaweedFS 4.59 (`weed mini`) in Docker Compose. The code uses only the S3 API, so the backend changes only through configuration | decided (phase 2, step 2.2: D35) |
+| Transformation | PySpark 4.2.1 in Docker, `local[8]` (own image: Python 3.12, Java 21, S3A) | decided (phase 2, step 2.7: D44) |
 | Curated layer | dbt in PostgreSQL, or Spark and SQL only | to decide (phase 3) |
 | Data quality | pytest and dbt tests, or Great Expectations | to decide (phase 3) |
 | Orchestration | Airflow in Docker Compose | decided |
@@ -102,19 +102,29 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make lint`: `ruff check .` and `ruff format --check .`, without changing files (what the CI runs)
 - `make format`: fixes with `ruff check --fix .` and reformats with `ruff format .`
 - `make test`: runs the whole pytest suite
-- `make up`: starts PostgreSQL with pgvector (`compose.yaml`) and waits until it is healthy; needs the `POSTGRES_*` variables in `.env`
-- `make down`: stops and removes the containers; the data volume `literary-data-platform_postgres-data` is kept
+- `make up`: starts PostgreSQL with pgvector and the SeaweedFS object storage (`compose.yaml`) and waits until they are healthy; needs the `POSTGRES_*` and `S3_*` variables in `.env`
+- `make down`: stops and removes the containers; the data volumes `literary-data-platform_postgres-data` and `literary-data-platform_seaweedfs-data` are kept
 - Single test: `uv run pytest tests/test_file.py::test_name`
-- Tests marked `integration` use the PostgreSQL of `make up` (a temporary database each) and are skipped when it is not reachable, unless `REQUIRE_POSTGRES=1` (set in CI, where a PostgreSQL service container runs them: D33); tests marked `data` read the local data lake and are skipped when the files are not there
-- `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `$DATA_DIR/raw/gutenberg/<date>/`
-- `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `$DATA_DIR/raw/gutenberg/<date>/texts/`
+- Tests marked `integration` use the services of `make up` (a temporary PostgreSQL database each, one temporary SeaweedFS bucket per session) and are skipped when they are not reachable, unless `REQUIRE_POSTGRES=1` and `REQUIRE_S3=1` (set in CI, where service containers run them: D33, D38); tests marked `data` read the local data lake and are skipped when the files are not there
+- `make openlibrary-dumps`: loads the latest Open Library dumps, authors and works by default (others with `DUMPS="ratings"`), into `s3://$S3_BUCKET/raw/openlibrary/<snapshot date>/` through `$DATA_DIR/downloads/`; needs `make up`; editions needs the confirmation for more than 5 GB
+- `make openlibrary-manifest`: writes `manifest.json` for the latest snapshot, once and only when all five dumps are stored; its presence means that the snapshot is complete (D39)
+- `make openlibrary-schema`: checks columns and JSON fields on the first 10,000 rows of every dump of the latest snapshot in `raw/`, and stops if the structure has changed (D42); needs the manifest
+- `make spark-shell`: opens an interactive Python in the Spark container (built on the first run), with the session in `spark` and the bucket address in `lake`; Spark UI on `http://127.0.0.1:4040`; needs `make up` (D44)
+- `make test-spark`: runs the tests in `tests/spark/` inside the Spark container (`make test` skips them: the `.venv` has no PySpark; the CI runs them in the job `test-spark`: D54); needs `make up`
+- `make openlibrary-records`: converts the dumps of the latest snapshot to Parquet in `s3://$S3_BUCKET/staging/openlibrary/<date>/records/<dump>/`, authors by default (others with `DUMPS="works editions"`); a table with `_SUCCESS` is skipped unless `FORCE=1` (D45)
+- `make openlibrary-staging`: builds the tables authors, works, editions, ratings and reading_log from the records and the dumps, then author_duplicates, edition_duplicates (D49) and subset_works (D50), in `s3://$S3_BUCKET/staging/openlibrary/<date>/<table>/` (some with `TABLES="authors ratings"`); same rule for complete tables (D46)
+- `make openlibrary-curated`: builds the star schema of the subset (works, authors, editions, work_authors, edition_languages, edition_isbns, ratings, reading_log, work_stats) in `s3://$S3_BUCKET/curated/openlibrary/<date>/<table>/`; same options (D51); after a change in the staging rebuild it all with `FORCE=1`
+- `make openlibrary-load`: loads the curated tables of the latest snapshot into the `curated` schema of PostgreSQL in one transaction, with `reading_log` partitioned by year (D52); needs `make up`, `make openlibrary-curated` and the `POSTGRES_MAINTENANCE_MEMORY` setting
+- `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `s3://$S3_BUCKET/raw/gutenberg/<date>/` through `$DATA_DIR/downloads/`; needs `make up` (D40)
+- `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `s3://$S3_BUCKET/raw/gutenberg/<date>/texts/`, in the same way
+- `make gutenberg-manifest`: writes `manifest.json` for the latest Gutenberg snapshot, only when the catalogue and all the texts are stored; `make gutenberg-staging` refuses a snapshot without it
 - `make rag-chunks`: splits the RAG books into chapters and chunks with both strategies into `$DATA_DIR/rag/gutenberg/<date>/chunks.parquet` (needs the `EMBEDDING_MODEL` and `CHUNK_*` settings)
 - `make rag-embeddings`: embeds the chunks (GPU if PyTorch sees one) into `$DATA_DIR/rag/gutenberg/<date>/embeddings.parquet`; the first run downloads the model into the Hugging Face cache
 - `make rag-load`: loads chunks and embeddings into `rag.chunks` with HNSW indexes, in one transaction (needs `make up` and `make gutenberg-load` first; reload it after every `make gutenberg-load`, which drops its foreign key and warns about it), and records snapshot and model in `rag.load_info` (D34); `uv run python -m literary_data_platform.ai.load_rag --recall 200` also measures recall@10 against exact search
 - `make rag-eval`: evaluates the retrieval (hit@1/5/10, MRR@10) on the questions of `ai/retrieval_questions.csv` for both chunking strategies, with and without the bge query prefix and the book filter; results per question in `$DATA_DIR/rag/gutenberg/<date>/retrieval_eval.csv`, where `<date>` is the snapshot loaded in the database (needs `make rag-load`)
 - `make rag-ask Q="..."`: answers a question with the RAG (paragraph chunks, `llama3.1:8b` on Ollama through `POST /api/chat`) and lists the cited book and chapter; needs `make rag-load`, Ollama running and the `OLLAMA_URL`, `LLM_*`, `RAG_TOP_K` and `HNSW_EF_SEARCH` settings
 - `make gutenberg-load`: loads the latest staging snapshot into the `staging` schema of PostgreSQL in one transaction (needs `make up`); the snapshot must have both catalogue and texts, otherwise the load stops (D24 update)
-- `make gutenberg-staging`: cleans the latest raw catalogue and texts into Parquet in `$DATA_DIR/staging/gutenberg/<date>/` (books, authors, bridge tables and `texts.parquet`)
+- `make gutenberg-staging`: cleans the latest raw catalogue and texts (read from the object storage and checked against the manifest) into Parquet in `$DATA_DIR/staging/gutenberg/<date>/` (books, authors, bridge tables and `texts.parquet`)
 
 The Python commands load `.env` with python-dotenv (variables already set in the shell win), both with `make` and with `python -m`: copy `.env.example` to `.env` before the commands that download data.
 
@@ -133,7 +143,7 @@ src/literary_data_platform/
   api/         FastAPI
 dags/          Airflow DAGs (thin: they call the package code)
 infra/         Terraform
-docker/        files mounted into the Compose services (PostgreSQL init scripts)
+docker/        PostgreSQL init scripts, Dockerfile of the Spark image
 tests/
 docs/          reference documents (see below)
 ```

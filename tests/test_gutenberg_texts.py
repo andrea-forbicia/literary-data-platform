@@ -21,6 +21,7 @@ from literary_data_platform.ingestion.gutenberg_texts import (
     text_url,
     texts_dir,
 )
+from literary_data_platform.raw_layer import file_names, snapshot_prefix
 
 MIRROR = "https://mirror.example.org"
 TODAY = date(2026, 12, 8)
@@ -29,6 +30,10 @@ UTF8_TEXT = "Lady Audley’s Secret — chapter I".encode()
 LATIN1_TEXT = "Café, señora".encode("latin-1")
 BRADDON = Book(8954, "Mary Elizabeth Braddon", "Lady Audley's Secret")
 AUSTEN = Book(1342, "Jane Austen", "Pride and Prejudice")
+
+
+def raw_key(name: str, snapshot: date) -> str:
+    return snapshot_prefix("gutenberg", snapshot) + "texts/" + name
 
 
 def url(ebook_id: int, name: str) -> str:
@@ -85,8 +90,10 @@ def test_text_url_with_or_without_trailing_slash():
     assert text_url(MIRROR + "/", 1342, "1342-0.txt") == expected
 
 
-def test_texts_go_next_to_the_catalogue_of_the_same_date(tmp_path):
-    assert texts_dir(tmp_path, TODAY) == tmp_path / "raw" / "gutenberg" / "2026-12-08" / "texts"
+def test_texts_wait_for_the_upload_in_the_folder_of_their_date(tmp_path):
+    assert (
+        texts_dir(tmp_path, TODAY) == tmp_path / "downloads" / "gutenberg" / "2026-12-08" / "texts"
+    )
 
 
 def test_book_list_matches_decisions_d2_and_d15():
@@ -201,36 +208,56 @@ def test_an_unavailable_mirror_stops_the_run(mocked, pacer, tmp_path):
     assert len(mocked.calls) == 1
 
 
-def test_main_downloads_with_user_agent_and_reports_success(mocked, waits, tmp_path):
-    mocked.get(url(1342, "1342-0.txt"), body=UTF8_TEXT)
+@pytest.mark.integration
+def test_main_stores_the_texts_and_a_second_run_asks_nothing(
+    s3, gutenberg_bucket, s3_environ, mocked, waits, tmp_path
+):
+    # Stored under its second name: the next run must not ask for "8954-0.txt" again.
+    mocked.get(url(8954, "8954-0.txt"), status=404)
+    mocked.get(url(8954, "8954-8.txt"), body=LATIN1_TEXT)
+    environ = env(tmp_path) | s3_environ
 
-    exit_code = main([], env(tmp_path), lambda: TODAY, [AUSTEN], waits.append)
+    assert main([], environ, lambda: TODAY, [BRADDON], waits.append) == 0
+    assert main([], environ, lambda: TODAY, [BRADDON], waits.append) == 0
 
-    assert exit_code == 0
-    assert (texts_dir(tmp_path, TODAY) / "1342-0.txt").read_bytes() == UTF8_TEXT
+    stored = s3.get_object(Bucket=gutenberg_bucket, Key=raw_key("8954-8.txt", TODAY))
+    assert stored["Body"].read() == LATIN1_TEXT
+    assert list(texts_dir(tmp_path, TODAY).glob("*.txt")) == []
+    assert len(mocked.calls) == 2
     assert mocked.calls[0].request.headers["User-Agent"] == "literary-data-platform/test"
 
 
-def test_main_fails_when_a_book_is_missing(mocked, waits, tmp_path, caplog):
+@pytest.mark.integration
+def test_main_fails_when_a_book_is_missing(
+    s3, gutenberg_bucket, s3_environ, mocked, waits, tmp_path, caplog
+):
     for name in ("8954-0.txt", "8954-8.txt", "8954.txt"):
         mocked.get(url(8954, name), status=404)
     mocked.get(url(1342, "1342-0.txt"), body=UTF8_TEXT)
 
     with caplog.at_level(logging.INFO):
-        exit_code = main([], env(tmp_path), lambda: TODAY, [BRADDON, AUSTEN], waits.append)
+        exit_code = main(
+            [], env(tmp_path) | s3_environ, lambda: TODAY, [BRADDON, AUSTEN], waits.append
+        )
 
     assert exit_code == 1
     assert "1 stored" in caplog.text and "1 failed" in caplog.text
-    assert (texts_dir(tmp_path, TODAY) / "1342-0.txt").exists()
+    assert file_names(s3, gutenberg_bucket, "gutenberg", TODAY) == {"texts/1342-0.txt"}
 
 
-def test_main_on_a_past_date_only_skips(mocked, waits, tmp_path):
+@pytest.mark.integration
+def test_main_on_a_past_date_only_uploads_what_is_on_the_disk(
+    s3, gutenberg_bucket, s3_environ, mocked, tmp_path
+):
     folder = texts_dir(tmp_path, LAST_WEEK)
     folder.mkdir(parents=True)
     (folder / "1342-0.txt").write_bytes(UTF8_TEXT)
 
-    assert main(["--date", "2026-12-01"], env(tmp_path), lambda: TODAY, [AUSTEN]) == 0
-    assert main(["--date", "2026-12-01"], env(tmp_path), lambda: TODAY, [BRADDON]) == 1
+    environ = env(tmp_path) | s3_environ
+
+    assert main(["--date", "2026-12-01"], environ, lambda: TODAY, [AUSTEN]) == 0
+    assert main(["--date", "2026-12-01"], environ, lambda: TODAY, [BRADDON]) == 1
+    assert file_names(s3, gutenberg_bucket, "gutenberg", LAST_WEEK) == {"texts/1342-0.txt"}
     assert len(mocked.calls) == 0
 
 

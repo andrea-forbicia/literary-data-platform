@@ -3,7 +3,6 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from literary_data_platform.ingestion.gutenberg_texts import texts_dir
 from literary_data_platform.transform.gutenberg_catalog import staging_dir
 from literary_data_platform.transform.gutenberg_texts import (
     TextFormatError,
@@ -36,13 +35,6 @@ OLDER = (
     "***** This file should be named 1837-0.txt or 1837-0.zip *****\n"
     "Section 1. General Terms of Use and Redistributing Project Gutenberg-tm\n"
 )
-
-
-def write_text(folder, name, data: bytes):
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / name
-    path.write_bytes(data)
-    return path
 
 
 # --- names and line endings -----------------------------------------------------------
@@ -123,78 +115,76 @@ def test_a_marker_quoted_inside_a_line_is_not_a_marker():
 # --- one file -------------------------------------------------------------------------
 
 
-def test_stage_text_removes_bom_and_crlf(tmp_path):
+def test_stage_text_removes_bom_and_crlf():
     data = b"\xef\xbb\xbf" + OLDER.replace("\n", "\r\n").encode()
-    row = stage_text(write_text(tmp_path, "1837-0.txt", data))
+    row = stage_text("1837-0.txt", data)
     assert row.had_bom and row.had_crlf
     assert row.text == "In the ancient city of London."
     assert "\r" not in row.text and "﻿" not in row.text
 
 
-def test_stage_text_decodes_8_files_as_windows_1252(tmp_path):
+def test_stage_text_decodes_8_files_as_windows_1252():
     # 0x92 is a right single quote in Windows-1252, a control character in Latin-1.
     data = RECENT.encode("ascii").replace(b"truth", b"truth\x92s")
-    row = stage_text(write_text(tmp_path, "8954-8.txt", data))
+    row = stage_text("8954-8.txt", data)
     assert "truth’s" in row.text
     assert row.encoding == "cp1252"
 
 
-def test_stage_text_names_the_file_with_invalid_bytes(tmp_path):
-    path = write_text(tmp_path, "1342-0.txt", RECENT.encode("utf-8") + b"\xff")
+def test_stage_text_names_the_file_with_invalid_bytes():
     with pytest.raises(TextFormatError, match=r"1342-0.txt: not valid utf-8-sig"):
-        stage_text(path)
+        stage_text("1342-0.txt", RECENT.encode("utf-8") + b"\xff")
 
 
-def test_stage_text_names_the_file_without_markers(tmp_path):
-    path = write_text(tmp_path, "35-0.txt", b"just text\n")
+def test_stage_text_names_the_file_without_markers():
     with pytest.raises(TextFormatError, match="35-0.txt: expected one START"):
-        stage_text(path)
+        stage_text("35-0.txt", b"just text\n")
 
 
 # --- table and command line -----------------------------------------------------------
 
 
-def test_build_texts_table_reads_only_txt_files_sorted_by_id(tmp_path):
-    write_text(tmp_path, "1837-0.txt", OLDER.encode())
-    write_text(tmp_path, "1342-0.txt", RECENT.encode())
-    write_text(tmp_path, "8954-0.txt.lock", b"")  # left by the downloader
-    table = build_texts_table(tmp_path)
+def test_build_texts_table_is_sorted_by_id():
+    table = build_texts_table({"1837-0.txt": OLDER.encode(), "1342-0.txt": RECENT.encode()})
     assert table["ebook_id"].tolist() == [1342, 1837]
     assert (table["chars"] == table["text"].str.len()).all()
 
 
-def test_build_texts_table_rejects_two_files_of_the_same_book(tmp_path):
-    write_text(tmp_path, "8602-8.txt", RECENT.encode())
-    write_text(tmp_path, "8602.txt", RECENT.encode())
+def test_build_texts_table_rejects_two_files_of_the_same_book():
+    files = {"8602-8.txt": RECENT.encode(), "8602.txt": RECENT.encode()}
     with pytest.raises(TextFormatError, match=r"more than one file for the books \[8602\]"):
-        build_texts_table(tmp_path)
+        build_texts_table(files)
 
 
-def test_latest_texts_snapshot_skips_empty_folders(tmp_path):
-    write_text(texts_dir(tmp_path, date(2026, 11, 1)), "1342-0.txt", RECENT.encode())
-    write_text(texts_dir(tmp_path, SNAPSHOT), "1342-0.txt.lock", b"")  # no texts
+def test_latest_texts_snapshot_skips_folders_without_staged_texts(tmp_path):
+    for day, name in ((date(2026, 11, 1), "texts.parquet"), (SNAPSHOT, "books.parquet")):
+        staging_dir(tmp_path, day).mkdir(parents=True)
+        (staging_dir(tmp_path, day) / name).touch()
     assert latest_texts_snapshot(tmp_path) == date(2026, 11, 1)
 
 
-def test_main_writes_texts_parquet_and_is_repeatable(tmp_path):
-    write_text(texts_dir(tmp_path, SNAPSHOT), "1342-0.txt", RECENT.encode())
-    env = {"DATA_DIR": str(tmp_path)}
+@pytest.mark.integration
+def test_main_writes_texts_parquet_and_is_repeatable(tmp_path, s3_environ, store_snapshot):
+    store_snapshot(SNAPSHOT, {"pg_catalog.csv.gz": b"x", "texts/1342-0.txt": RECENT.encode()})
+    env = {"DATA_DIR": str(tmp_path), **s3_environ}
     assert main([], environ=env) == 0
     path = staging_dir(tmp_path, SNAPSHOT) / "texts.parquet"
     first = pd.read_parquet(path)
+    assert first["source_file"].tolist() == ["1342-0.txt"]
     assert main([], environ=env) == 0
     pd.testing.assert_frame_equal(pd.read_parquet(path), first)
 
 
-def test_main_fails_on_a_bad_file_and_writes_nothing(tmp_path, caplog):
-    folder = texts_dir(tmp_path, SNAPSHOT)
-    write_text(folder, "1342-0.txt", RECENT.encode())
-    write_text(folder, "35-0.txt", b"no markers\n")
-    assert main([], environ={"DATA_DIR": str(tmp_path)}) == 1
+@pytest.mark.integration
+def test_main_fails_on_a_bad_file_and_writes_nothing(tmp_path, s3_environ, store_snapshot, caplog):
+    files = {"texts/1342-0.txt": RECENT.encode(), "texts/35-0.txt": b"no markers\n"}
+    store_snapshot(SNAPSHOT, files)
+    assert main([], environ={"DATA_DIR": str(tmp_path), **s3_environ}) == 1
     assert "35-0.txt" in caplog.text
     assert not (staging_dir(tmp_path, SNAPSHOT) / "texts.parquet").exists()
 
 
-def test_main_fails_without_raw_texts(tmp_path, caplog):
-    assert main([], environ={"DATA_DIR": str(tmp_path)}) == 1
-    assert "no raw texts" in caplog.text
+@pytest.mark.integration
+def test_main_fails_without_a_raw_snapshot(tmp_path, s3_environ, caplog):
+    assert main([], environ={"DATA_DIR": str(tmp_path), **s3_environ}) == 1
+    assert "no snapshot" in caplog.text
