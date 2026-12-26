@@ -31,7 +31,9 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 WORKDIR /build
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --only-group spark --no-cache
+# The cache mount stays on the build machine, not in the image: when uv.lock changes, only
+# the new packages are downloaded.
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --only-group spark
 
 COPY --from=jars /jars/ /opt/venv/lib/python3.12/site-packages/pyspark/jars/
 

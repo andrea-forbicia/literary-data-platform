@@ -34,6 +34,7 @@ spark = [
     "boto3>=1.45.8",
     "psycopg[binary]>=3.3.10",
     "pyspark==4.2.1",
+    "pytest>=9.2.0", # make test-spark
     "python-dotenv>=1.2.4",
     "requests>=2.34.2",
 ]

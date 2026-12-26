@@ -587,6 +587,7 @@ spark = [
     { name = "boto3" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyspark" },
+    { name = "pytest" },
     { name = "python-dotenv" },
     { name = "requests" },
 ]
@@ -613,6 +614,7 @@ spark = [
     { name = "boto3", specifier = ">=1.45.8" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pyspark", specifier = "==4.2.1" },
+    { name = "pytest", specifier = ">=9.2.0" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "requests", specifier = ">=2.34.2" },
 ]

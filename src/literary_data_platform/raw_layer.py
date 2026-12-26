@@ -139,6 +139,21 @@ def write_manifest(
         return upload_if_absent(client, bucket, manifest_key(source, snapshot), path, sha256)
 
 
+def read_manifest(client: BaseClient, bucket: str, source: str, snapshot: date) -> dict:
+    """The manifest of a snapshot, which proves that the snapshot is complete.
+
+    Raises:
+        IncompleteSnapshotError: the snapshot has no manifest.
+    """
+    key = manifest_key(source, snapshot)
+    if head_object(client, bucket, key) is None:
+        raise IncompleteSnapshotError(
+            f"the {source} snapshot {snapshot} has no manifest in s3://{bucket}: when all its "
+            f"files are stored, run make {source}-manifest"
+        )
+    return json.loads(client.get_object(Bucket=bucket, Key=key)["Body"].read())
+
+
 def read_files(
     client: BaseClient, bucket: str, source: str, snapshot: date, prefix: str = ""
 ) -> dict[str, bytes]:
@@ -151,15 +166,8 @@ def read_files(
         IncompleteSnapshotError: the snapshot has no manifest.
         ObjectStorageError: a file is not the one described by the manifest.
     """
-    key = manifest_key(source, snapshot)
-    if head_object(client, bucket, key) is None:
-        raise IncompleteSnapshotError(
-            f"the {source} snapshot {snapshot} has no manifest in s3://{bucket}: when all its "
-            f"files are stored, run make {source}-manifest"
-        )
-    manifest = json.loads(client.get_object(Bucket=bucket, Key=key)["Body"].read())
     files = {}
-    for entry in manifest["files"]:
+    for entry in read_manifest(client, bucket, source, snapshot)["files"]:
         name = entry["name"]
         if not name.startswith(prefix):
             continue

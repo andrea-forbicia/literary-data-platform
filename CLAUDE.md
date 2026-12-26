@@ -110,6 +110,8 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make openlibrary-manifest`: writes `manifest.json` for the latest snapshot, once and only when all five dumps are stored; its presence means that the snapshot is complete (D39)
 - `make openlibrary-schema`: checks columns and JSON fields on the first 10,000 rows of every dump of the latest snapshot in `raw/`, and stops if the structure has changed (D42); needs the manifest
 - `make spark-shell`: opens an interactive Python in the Spark container (built on the first run), with the session in `spark` and the bucket address in `lake`; Spark UI on `http://127.0.0.1:4040`; needs `make up` (D44)
+- `make test-spark`: runs the tests in `tests/spark/` inside the Spark container (`make test` skips them: the `.venv` has no PySpark); needs `make up`
+- `make openlibrary-records`: converts the dumps of the latest snapshot to Parquet in `s3://$S3_BUCKET/staging/openlibrary/<date>/records/<dump>/`, authors by default (others with `DUMPS="works editions"`); a table with `_SUCCESS` is skipped unless `FORCE=1` (D45)
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `s3://$S3_BUCKET/raw/gutenberg/<date>/` through `$DATA_DIR/downloads/`; needs `make up` (D40)
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `s3://$S3_BUCKET/raw/gutenberg/<date>/texts/`, in the same way
 - `make gutenberg-manifest`: writes `manifest.json` for the latest Gutenberg snapshot, only when the catalogue and all the texts are stored; `make gutenberg-staging` refuses a snapshot without it

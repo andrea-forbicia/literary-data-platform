@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest openlibrary-schema spark-shell gutenberg-catalog gutenberg-texts gutenberg-manifest gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
+.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest openlibrary-schema spark-shell test-spark openlibrary-records gutenberg-catalog gutenberg-texts gutenberg-manifest gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -67,6 +67,16 @@ openlibrary-schema:
 ## `lake` the address of the bucket. Spark UI on http://127.0.0.1:4040. Leave with exit().
 spark-shell:
 	docker compose run --rm --build --service-ports spark
+
+## Run the tests that need Spark, inside its container (needs make up).
+test-spark:
+	docker compose run --rm --build -e REQUIRE_S3=1 spark pytest -p no:cacheprovider tests/spark
+
+## Convert the Open Library dumps to Parquet, in staging/openlibrary/<date>/records/ (needs
+## make up). Authors by default; others with DUMPS="works editions". A complete table is
+## skipped, unless FORCE=1.
+openlibrary-records:
+	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_records $(DUMPS) $(if $(FORCE),--force)
 
 ## Stage the latest raw Gutenberg catalogue and texts into $DATA_DIR/staging/gutenberg/<date>/ (Parquet).
 gutenberg-staging:

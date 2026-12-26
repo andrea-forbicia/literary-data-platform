@@ -42,6 +42,16 @@ def spark_conf(environ: Mapping[str, str] | None = None) -> dict[str, str]:
         "spark.hadoop.fs.s3a.aws.credentials.provider": (
             "software.amazon.awssdk.auth.credentials.EnvironmentVariableCredentialsProvider"
         ),
+        # S3 has no rename, which is how Spark normally publishes its files. With the magic
+        # committer every task uploads its files without completing them, and the end of the
+        # job completes them all (decision D45). The two classes connect Spark to it.
+        "spark.hadoop.fs.s3a.committer.name": "magic",
+        "spark.sql.sources.commitProtocolClass": (
+            "org.apache.spark.internal.io.cloud.PathOutputCommitProtocol"
+        ),
+        "spark.sql.parquet.output.committer.class": (
+            "org.apache.spark.internal.io.cloud.BindingParquetOutputCommitter"
+        ),
     }
 
 

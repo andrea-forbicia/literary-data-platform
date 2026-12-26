@@ -1190,3 +1190,31 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     code needs no new build.
   - S3A reads the keys from the environment: Spark settings are visible in the command line
     of the Java process.
+
+## D45. Writing tables with Spark: plain Parquet and the S3A magic committer
+
+- **Status:** accepted (step 2.7.0, 2026-12-26)
+- **Context:** Spark writes a table as many files at the same time. To hide them until the
+  job is over it writes them in a temporary folder and renames it, but S3 has no rename: it
+  is a copy and a delete of every file, slow and not atomic.
+- **Decision:** Parquet files written with the magic committer of S3A. Each task uploads its
+  files with a multipart upload and does not complete it; the end of the job completes them
+  all, then writes `_SUCCESS`. Readers must look for `_SUCCESS`. A complete table is not
+  written again unless asked (`FORCE=1`).
+- **Alternatives considered:**
+  - *Apache Iceberg.* A metadata file lists the files of a table, so a new version appears
+    all at once, with history and updates of single rows. Rejected for now: one more tool
+    and a catalogue to run, not in the roadmap, while these tables have one writer, are
+    rebuilt once a month and can always be made again from `raw/`.
+  - *The default committer of Spark.* Works, but renames.
+  - *The directory committer of S3A.* No rename either, but every task first writes its
+    files on the local disk.
+- **Consequences:**
+  - The uploads are completed a few at a time, so for a moment only a part of the files is
+    visible: this is what `_SUCCESS` is for.
+  - `FORCE=1` deletes the old table before writing the new one: if the job fails, there is
+    no table until the next run.
+  - The records are the first stage of staging: the dump as it is, only split into columns
+    and divided into files. The gzip is read by one task, once.
+  - The rows are divided by the hash of their key, not at random: the content of each file
+    does not change if a task is repeated.

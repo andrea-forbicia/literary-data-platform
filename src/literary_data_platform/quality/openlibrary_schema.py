@@ -36,15 +36,10 @@ from literary_data_platform.config import SettingError, load_env_file
 from literary_data_platform.ingestion.openlibrary import DUMPS, raw_key
 from literary_data_platform.object_storage import (
     STORAGE_ERRORS,
-    head_object,
     s3_client,
     s3_settings,
 )
-from literary_data_platform.raw_layer import (
-    IncompleteSnapshotError,
-    latest_snapshot,
-    manifest_key,
-)
+from literary_data_platform.raw_layer import latest_snapshot, read_manifest
 
 logger = logging.getLogger(__name__)
 
@@ -207,10 +202,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         storage = s3_settings(environ)
         client = s3_client(storage)
         snapshot = args.date or latest_snapshot(client, storage.bucket, SOURCE)
-        if head_object(client, storage.bucket, manifest_key(SOURCE, snapshot)) is None:
-            raise IncompleteSnapshotError(
-                f"the {SOURCE} snapshot {snapshot} has no manifest: run make openlibrary-manifest"
-            )
+        read_manifest(client, storage.bucket, SOURCE, snapshot)  # stops if not complete
         # Every dump is checked before stopping: one run shows all that has changed.
         for dump in DUMPS:
             problems = check_dump(client, storage.bucket, dump, snapshot)
