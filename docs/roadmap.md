@@ -86,7 +86,7 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
 - [x] 2.8 Curated layer, for example: authors, works, editions, aggregated ratings, reading activity. Output in Parquet. The link with Gutenberg comes in phase 3.
 - [x] 2.9 Load the curated layer into PostgreSQL with indexed or partitioned tables.
 - [x] 2.10 Write sample analytical queries (for example most read authors, ratings by decade of publication).
-- [ ] 2.11 Record the choices in the README: partitions, format, data model.
+- [x] 2.11 Record the choices in the README: partitions, format, data model.
 - [ ] 2.12 Tests with pytest on the download and the transformations, with a small sample.
 - [ ] Note `docs/learning/phase-2.md` written.
 
