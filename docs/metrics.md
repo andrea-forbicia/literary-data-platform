@@ -627,7 +627,7 @@ same number computed outside Spark before writing the job.
 
 ## Open Library in PostgreSQL (step 2.9)
 
-`make openlibrary-load` on 2026-12-26: nine tables, 60,884,170 rows, 171.2 s in one
+`make openlibrary-load` on 2026-12-26: nine tables, 60,883,970 rows, 171.2 s in one
 transaction, with `POSTGRES_MAINTENANCE_MEMORY=1GB`.
 
 | Part | Time |
