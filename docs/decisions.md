@@ -1163,3 +1163,30 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - S3 has no rename, and Spark normally writes to a temporary folder and renames it. How a
     table is committed, and how a reader knows that it is complete, is settled in step 2.7.
   - The Gutenberg staging (17 MB, pandas) stays on the local disk for now.
+
+## D44. Spark 4.2.1, in an image of our own
+
+- **Status:** accepted (step 2.7, 2026-12-25)
+- **Context:** the staging of Open Library (62.7 GB uncompressed for the editions alone) is
+  done with PySpark in Docker. Version and image had to be chosen.
+- **Decision:** Spark 4.2.1 in `local[8]` mode, in an image built from `python:3.12-slim`
+  with Java 21, PySpark from `uv.lock` (dependency group `spark`) and the S3A libraries,
+  downloaded from Maven Central and checked with their SHA-256.
+- **Alternatives considered:**
+  - *Spark 3.5.10.* The last version of line 3, with more examples around. Rejected: it is
+    the old line, and by default a failed conversion silently becomes `NULL`. Spark 4
+    raises an error (ANSI mode), so `try_cast` marks the places where bad data is expected.
+  - *Spark 4.3.0.* The newest, but two months old and without a bug-fix release yet.
+  - *The official image `spark:4.2.1-python3`.* Nothing to build for Spark itself. Rejected:
+    it is based on Ubuntu 22.04 with Python 3.10, while the project needs 3.12, and the S3A
+    libraries would have to be added anyway.
+- **Consequences:**
+  - The project code runs in the image with the same Python and the same locked versions.
+    PySpark and Java are not needed on the development machine.
+  - PySpark, `hadoop-aws` and the AWS SDK must be updated together: 4.2.1, 3.5.0 and 2.35.4.
+  - The AWS SDK alone is 686 MB, so the image is not small. The alternative would be
+    choosing its modules by hand, with errors that show up only at run time.
+  - The container lives as long as a job. `src/` is mounted read-only, so a change in the
+    code needs no new build.
+  - S3A reads the keys from the environment: Spark settings are visible in the command line
+    of the Java process.

@@ -75,7 +75,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 | Embeddings | sentence-transformers, `BAAI/bge-small-en-v1.5` (384 dimensions, 512 tokens) | decided (phase 1, step 1.7: D3) |
 | LLM | Ollama 0.40.19, `llama3.1:8b` | decided (phase 1, step 1.7: D3) |
 | Data lake | SeaweedFS 4.59 (`weed mini`) in Docker Compose. The code uses only the S3 API, so the backend changes only through configuration | decided (phase 2, step 2.2: D35) |
-| Transformation | PySpark in Docker | decided |
+| Transformation | PySpark 4.2.1 in Docker, `local[8]` (own image: Python 3.12, Java 21, S3A) | decided (phase 2, step 2.7: D44) |
 | Curated layer | dbt in PostgreSQL, or Spark and SQL only | to decide (phase 3) |
 | Data quality | pytest and dbt tests, or Great Expectations | to decide (phase 3) |
 | Orchestration | Airflow in Docker Compose | decided |
@@ -109,6 +109,7 @@ When a choice is made, replace the alternatives with the chosen tool and its ver
 - `make openlibrary-dumps`: loads the latest Open Library dumps, authors and works by default (others with `DUMPS="ratings"`), into `s3://$S3_BUCKET/raw/openlibrary/<snapshot date>/` through `$DATA_DIR/downloads/`; needs `make up`; editions needs the confirmation for more than 5 GB
 - `make openlibrary-manifest`: writes `manifest.json` for the latest snapshot, once and only when all five dumps are stored; its presence means that the snapshot is complete (D39)
 - `make openlibrary-schema`: checks columns and JSON fields on the first 10,000 rows of every dump of the latest snapshot in `raw/`, and stops if the structure has changed (D42); needs the manifest
+- `make spark-shell`: opens an interactive Python in the Spark container (built on the first run), with the session in `spark` and the bucket address in `lake`; Spark UI on `http://127.0.0.1:4040`; needs `make up` (D44)
 - `make gutenberg-catalog`: downloads the Gutenberg CSV catalogue into `s3://$S3_BUCKET/raw/gutenberg/<date>/` through `$DATA_DIR/downloads/`; needs `make up` (D40)
 - `make gutenberg-texts`: downloads the texts of the books in `ingestion/rag_books.csv` into `s3://$S3_BUCKET/raw/gutenberg/<date>/texts/`, in the same way
 - `make gutenberg-manifest`: writes `manifest.json` for the latest Gutenberg snapshot, only when the catalogue and all the texts are stored; `make gutenberg-staging` refuses a snapshot without it
@@ -137,7 +138,7 @@ src/literary_data_platform/
   api/         FastAPI
 dags/          Airflow DAGs (thin: they call the package code)
 infra/         Terraform
-docker/        files mounted into the Compose services (PostgreSQL init scripts)
+docker/        PostgreSQL init scripts, Dockerfile of the Spark image
 tests/
 docs/          reference documents (see below)
 ```

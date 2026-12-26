@@ -28,6 +28,15 @@ dev = [
     "responses>=0.26.3",
     "ruff>=0.17.5",
 ]
+# Installed only in the Spark image (docker/spark/Dockerfile): PySpark and the packages the
+# Spark jobs import. PySpark is pinned here because the jars of the image must match it.
+spark = [
+    "boto3>=1.45.8",
+    "psycopg[binary]>=3.3.10",
+    "pyspark==4.2.1",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
 
 [tool.ruff]
 target-version = "py312"

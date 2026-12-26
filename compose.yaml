@@ -65,6 +65,34 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  spark:
+    # Not a service: a container started for one job or one shell and then removed
+    # (`make spark-shell`). The profile keeps it out of `make up`.
+    profiles: [jobs]
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    image: literary-data-platform-spark:4.2.1
+    environment:
+      SPARK_MASTER: ${SPARK_MASTER:-local[8]}
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-8g}
+      # Inside the Compose network the object storage answers on the name of its service.
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
+      # The same keys under the names that S3A looks for.
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
+    ports:
+      # Spark UI, from this machine only, while a job is running.
+      - "127.0.0.1:4040:4040"
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
 volumes:
   # Named volumes: the data survives `docker compose down` and is removed only by
   # `docker compose down -v` or `docker volume rm` (both need explicit confirmation).

@@ -1,0 +1,5 @@
+# Sent to the Docker build: only what docker/spark/Dockerfile copies. Everything else,
+# .env and data/ included, stays out of the images.
+*
+!pyproject.toml
+!uv.lock
