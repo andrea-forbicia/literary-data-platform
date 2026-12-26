@@ -709,3 +709,15 @@ Measured on 2026-12-26 on the snapshot 2026-11-30, without the suspected bulk im
 - The fan-out trap, on Jane Austen (OL21594A): her works have 1,373 'Already Read' rows.
   Joining the ratings to the same query counts 303,043, 221 times as many, because every
   reading of a work is paired with every rating of it.
+
+## CI (step 2.12)
+
+First run with the Spark job, on GitHub Actions on 2026-12-26.
+
+| Job | Time | Tests |
+| --- | --- | --- |
+| `test-spark` | 2m25s, about half of it to build the image | 78 passed in 55 s |
+| `lint-and-test` | 1m35s | 389 passed, 26 skipped in 27 s |
+
+The skipped ones are the 23 `data` tests, which read the local data lake, and the 3 files of
+Spark tests, which run in the other job. No cache for the image: the time is acceptable.

@@ -87,8 +87,8 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
 - [x] 2.9 Load the curated layer into PostgreSQL with indexed or partitioned tables.
 - [x] 2.10 Write sample analytical queries (for example most read authors, ratings by decade of publication).
 - [x] 2.11 Record the choices in the README: partitions, format, data model.
-- [ ] 2.12 Tests with pytest on the download and the transformations, with a small sample.
-- [ ] Note `docs/learning/phase-2.md` written.
+- [x] 2.12 Tests with pytest on the download and the transformations, with a small sample.
+- [x] Note `docs/learning/phase-2.md` written.
 
 ## Phase 3 - Entity resolution, quality and evaluation [MVP: 3.1-3.3 | Complete: 3.4-3.10]
 Result: the two sources are linked with measured precision and recall, the pipeline stops or warns when the data is not reliable, and the RAG has a quality metric.
