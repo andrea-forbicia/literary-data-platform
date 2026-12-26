@@ -1,3 +1,4 @@
+import errno
 import fcntl
 import gzip
 import hashlib
@@ -282,6 +283,36 @@ def test_existing_file_is_skipped_without_creating_lock(mocked, waits, tmp_path)
     assert names(tmp_path) == ["book.txt"]
 
 
+def test_file_deleted_by_another_run_while_skipping_is_a_clear_error(waits, tmp_path, monkeypatch):
+    dest = tmp_path / "book.txt"
+    dest.write_bytes(BODY)
+    digests = download._file_digests
+
+    def deleted_just_before(path, chunk_size):
+        path.unlink()
+        return digests(path, chunk_size)
+
+    monkeypatch.setattr(download, "_file_digests", deleted_just_before)
+
+    with pytest.raises(DownloadError, match="deleted by another run"):
+        fetch(dest, waits)
+
+
+def full_disk(*args):
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+def test_full_disk_is_a_clear_error_and_is_not_retried(mocked, waits, tmp_path, monkeypatch):
+    monkeypatch.setattr(download.os, "fsync", full_disk)
+    mocked.get(URL, body=BODY)
+
+    with pytest.raises(DownloadError, match="No space left"):
+        fetch(tmp_path / "book.txt", waits)
+
+    assert names(tmp_path) == ["book.txt.lock"]
+    assert waits == []
+
+
 # --- Checksum of the source and resumed downloads ---
 
 SHA1 = hashlib.sha1(BODY).hexdigest()
@@ -383,6 +414,16 @@ def test_half_file_is_kept_when_the_run_gives_up(mocked, waits, tmp_path):
 
     assert (tmp_path / "book.txt.part").read_bytes() == BODY[:HALF]
     assert (tmp_path / "book.txt.part.etag").read_text() == ETAG
+
+
+def test_full_disk_keeps_the_bytes_to_resume(mocked, waits, tmp_path, monkeypatch):
+    monkeypatch.setattr(download.os, "fsync", full_disk)
+    mocked.get(URL, body=BODY, headers={"ETag": ETAG})
+
+    with pytest.raises(DownloadError, match="No space left"):
+        fetch_resumable(tmp_path / "book.txt", waits)
+
+    assert "book.txt.part" in names(tmp_path)
 
 
 def test_starts_over_when_the_file_changed_at_the_source(mocked, waits, tmp_path):

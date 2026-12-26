@@ -115,7 +115,8 @@ def upload_if_absent(
 
     Raises:
         ObjectConflictError: the key holds another content. Nothing is overwritten.
-        ObjectStorageError: the bytes read from ``path`` do not match ``sha256``.
+        ObjectStorageError: the bytes read from ``path`` do not match ``sha256``, or the
+            file is not there any more.
     """
     # Saves a useless upload in the common case. It is not the protection against
     # overwriting: that is the condition in the last call.
@@ -150,7 +151,12 @@ def _upload_parts(
     """Send the file in parts; return the list that completes the upload."""
     parts: list[dict] = []
     digest = hashlib.sha256()
-    with path.open("rb") as file:
+    try:
+        file = path.open("rb")
+    except FileNotFoundError as exc:
+        # Another run has stored the same file and deleted the local copy.
+        raise ObjectStorageError(f"{path} was deleted by another run: run again") from exc
+    with file:
         # An empty file still needs one part, an empty one.
         while (chunk := file.read(part_size)) or not parts:
             number = len(parts) + 1

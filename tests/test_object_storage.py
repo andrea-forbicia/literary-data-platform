@@ -100,6 +100,16 @@ def test_second_run_skips_the_same_content(s3, test_bucket, key, tmp_path):
 
 
 @pytest.mark.integration
+def test_file_deleted_by_another_run_is_a_clear_error(s3, test_bucket, key, tmp_path):
+    path, sha256 = make_file(tmp_path, b"dump")
+    path.unlink()
+
+    with pytest.raises(ObjectStorageError, match="deleted by another run"):
+        upload_if_absent(s3, test_bucket, key, path, sha256)
+    assert unfinished_uploads(s3, test_bucket, key) == []
+
+
+@pytest.mark.integration
 def test_different_content_is_an_error_and_is_not_overwritten(s3, test_bucket, key, tmp_path):
     upload_if_absent(s3, test_bucket, key, *make_file(tmp_path, b"first"))
 

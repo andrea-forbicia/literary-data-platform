@@ -110,10 +110,18 @@ def latest_snapshot(session: requests.Session, openlibrary_url: str) -> date:
 
 
 def source_files(session: requests.Session, archive_url: str, snapshot: date) -> dict:
-    """The files of a snapshot by name, with the checksums archive.org publishes."""
+    """The files of a snapshot by name, with the checksums archive.org publishes.
+
+    Raises:
+        DownloadError: the answer is not JSON, for example a maintenance page.
+    """
     base = archive_url.rstrip("/")
     item = item_name(snapshot)
-    listing = _get(session, f"{base}/metadata/{item}").json()
+    url = f"{base}/metadata/{item}"
+    try:
+        listing = _get(session, url).json()
+    except requests.JSONDecodeError as exc:
+        raise DownloadError(f"{url}: the answer is not JSON, try again later") from exc
     return {
         file["name"]: SourceFile(
             name=file["name"],

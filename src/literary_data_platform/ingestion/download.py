@@ -223,7 +223,8 @@ def download_file(
         SourceUnavailableError: the source kept failing with transient errors, or asked
             to wait longer than ``retry.max_retry_after``.
         NotFoundError: the source answered HTTP 404; it is not retried.
-        DownloadError: any other permanent failure, such as HTTP 403; not retried.
+        DownloadError: any other permanent failure, such as HTTP 403 or a full disk; not
+            retried.
     """
     if resume and expected_sha1 is None:
         raise ValueError("resume=True needs expected_sha1")
@@ -299,6 +300,11 @@ def _download_with_retry(
                 wait,
             )
             sleep(wait)
+        except OSError as exc:
+            # A full disk, for example. With resume the bytes already written are kept.
+            if not resume:
+                part.unlink(missing_ok=True)
+            raise DownloadError(f"{url}: {exc}") from exc
         except BaseException:
             # Permanent errors, and also Ctrl+C: never leave a half-written file behind,
             # unless it is there to be resumed.
@@ -335,7 +341,11 @@ def _skip(url: str, dest: Path, chunk_size: int, expected_sha1: str | None) -> D
     either it was damaged on disk or the source has published another version, and
     overwriting it is not a decision for the downloader.
     """
-    digests = _file_digests(dest, chunk_size)
+    try:
+        digests = _file_digests(dest, chunk_size)
+    except FileNotFoundError as exc:
+        # Another run has stored the file in the raw layer and deleted the local copy.
+        raise DownloadError(f"{dest} was deleted by another run: run again") from exc
     if expected_sha1 is not None and digests.sha1 != expected_sha1:
         raise ChecksumMismatchError(
             f"{dest} already exists with SHA-1 {digests.sha1}, the source published {expected_sha1}"

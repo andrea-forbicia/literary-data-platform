@@ -120,6 +120,13 @@ def test_unknown_snapshot_has_no_files(mocked):
         assert source_files(session, ARCHIVE, SNAPSHOT) == {}
 
 
+def test_an_answer_that_is_not_json_is_a_clear_error(mocked):
+    mocked.get(f"{ARCHIVE}/metadata/ol_dump_{SNAPSHOT}", body="<html>Maintenance</html>")
+
+    with requests.Session() as session, pytest.raises(DownloadError, match="not JSON"):
+        source_files(session, ARCHIVE, SNAPSHOT)
+
+
 def test_unknown_dump_name_is_refused(capsys):
     with pytest.raises(SystemExit):
         main(["autors"], environ={})
