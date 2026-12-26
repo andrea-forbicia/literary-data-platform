@@ -530,3 +530,24 @@ Measured on 2026-12-26 on the staging editions.
   wrong check digit.
 - Editions with both 12,298,356, only ISBN-10 6,686,567, only ISBN-13 17,513,264, none
   20,880,515 (36%).
+
+After cleaning (editions rebuilt on 2026-12-26, 529 s against 212 s of the run before):
+
+- 36,360,395 editions (63.4%) have at least one valid ISBN; 37,335,191 values, every one with
+  the right form and check digit (checked again outside Spark).
+- 176,804 values discarded as not valid, in 172,576 editions.
+- `chi` went from about one million to 1,095,958 values, with the 76,660 of `cmn`.
+
+## Duplicates in the staging (step 2.7.4)
+
+Measured on 2026-12-26 before any deduplication. The Open Library identifiers are all
+different: these are different records that may describe the same thing.
+
+- ISBNs: 34,778,321 different ones, 2,136,850 (6.1%) shared by more than one edition, for
+  4,469,361 editions. One ISBN is in 362 editions.
+- On 20,000 random pairs of editions with the same ISBN: 65% have the same title (without
+  case and punctuation), 47% the same work, 35% both.
+- Author names: 14,160,282 different ones (without case), 1,124,683 shared by more than one
+  author. "John Smith" is 103 authors, "Unknown" 357.
+- Same name and same birth date: 23,511 groups, 47,649 authors. Some are not a real date
+  (`19..`: 15 David Wright).

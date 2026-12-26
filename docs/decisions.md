@@ -1260,3 +1260,27 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Years of another calendar without the Gregorian one (`5753`) become NULL.
   - Books printed before 1450, in Asia for example, have no year.
   - A plausible but wrong year is not detected.
+
+## D48. ISBNs: only valid ones, all as ISBN-13
+
+- **Status:** accepted (step 2.7.3, 2026-12-26)
+- **Context:** an edition can have ISBN-10, ISBN-13, both or none. 6.7 million editions have
+  only an ISBN-10, so comparing the ISBN-13 alone would miss them. A small part of the values
+  is not valid (numbers in `docs/metrics.md`).
+- **Decision:** one array column, `isbn_13`. The check digit is verified, every valid ISBN-10
+  is converted (978 in front, new check digit) and repetitions disappear. The values that are
+  not valid are dropped and counted for each edition in `invalid_isbns`.
+- **Alternatives considered:**
+  - *Two clean columns.* Closer to the source. Rejected: every comparison would need both
+    columns and the conversion.
+  - *A Python function (UDF) for the check digit.* Easier to read. Rejected: every value would
+    travel from Java to Python and back, for 50 million values; the Spark functions stay
+    inside the Java process.
+- **Consequences:**
+  - Looking for an ISBN-10 requires converting it first.
+  - The original values are still in the Parquet records.
+  - A valid ISBN is not necessarily the right one: the check digit finds typing mistakes, not
+    an ISBN copied from another book.
+  - Ten equal digits pass the check of the ISBN-10 and are excluded explicitly.
+  - Languages: `und` becomes a missing value; `cmn` and `yue` become `chi`, the only code for
+    Chinese in the MARC list; the retired `esp` and `gae` become `epo` and `gla`.

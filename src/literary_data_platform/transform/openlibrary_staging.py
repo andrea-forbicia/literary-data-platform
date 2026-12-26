@@ -9,7 +9,7 @@ dumps of ratings and reading log, and writes one table per entity::
 - ``works``: work_id, title, subtitle, author_ids, subjects, first_publish_date,
   first_publish_year
 - ``editions``: edition_id, title, subtitle, work_ids, author_ids, publish_date, languages,
-  isbn_10, isbn_13, publishers, number_of_pages, publish_year
+  isbn_13, invalid_isbns, publishers, number_of_pages, publish_year
 - ``ratings``: work_id, edition_id, rating, date
 - ``reading_log``: work_id, edition_id, shelf, date
 
@@ -89,6 +89,15 @@ YEAR_PATTERN = r"(?<!\d)\d{4}(?!\d)"
 MIN_YEAR = 1450
 
 
+# Codes that are not in the MARC list used by Open Library, with the one to use. cmn and yue
+# (Mandarin and Cantonese) come from ISO 639-3: the MARC list has only chi, Chinese. esp and
+# gae are the retired codes of Esperanto and Scottish Gaelic.
+LANGUAGE_REPLACEMENTS = {"cmn": "chi", "yue": "chi", "esp": "epo", "gae": "gla"}
+
+# "Undetermined": the same as no language.
+UNKNOWN_LANGUAGE = "und"
+
+
 def table_prefix(table: str, snapshot: date) -> str:
     """Start of the keys of a staging table."""
     return f"staging/{SOURCE}/{snapshot.isoformat()}/{table}/"
@@ -120,6 +129,60 @@ def _array(values: Column, convert) -> Column:
 
     converted = F.array_distinct(F.array_compact(F.transform(values, convert)))
     return F.coalesce(converted, F.array().cast("array<string>"))
+
+
+def language_code(key: Column) -> Column:
+    """The MARC code in a key such as ``/languages/eng``; NULL if it is missing or unknown."""
+    from pyspark.sql import functions as F
+
+    code = _text(F.regexp_replace(key, "^/languages/", ""))
+    for old, new in LANGUAGE_REPLACEMENTS.items():
+        code = F.when(code == old, new).otherwise(code)
+    return F.nullif(code, F.lit(UNKNOWN_LANGUAGE))
+
+
+def isbn_13(value: Column) -> Column:
+    """An ISBN of 10 or 13 digits as ISBN-13, NULL if it is not valid (decision D48).
+
+    The last digit of an ISBN is computed from the others, so it reveals typing mistakes:
+
+    - ISBN-13: the digits are multiplied by 1, 3, 1, 3, ... and the sum must be a multiple
+      of 10;
+    - ISBN-10: the digits are multiplied by 10, 9, ..., 1 and the sum must be a multiple of
+      11. The last one can be X, which stands for 10.
+
+    An ISBN-10 becomes an ISBN-13 with 978 in front and a new last digit.
+    """
+    from pyspark.sql import functions as F
+
+    # Hyphens, spaces and invisible characters are not part of the number.
+    clean = F.upper(F.regexp_replace(value, "[^0-9A-Za-z]", ""))
+
+    def weighted_sum(text: Column, weights: Sequence[int]) -> Column:
+        # try_cast: Spark may compute this also for a value that is not a number.
+        digits = [
+            F.substring(text, i, 1).try_cast("int") * w for i, w in enumerate(weights, start=1)
+        ]
+        return sum(digits[1:], digits[0])
+
+    def with_check_digit(first_12: Column) -> Column:
+        total = weighted_sum(first_12, [1, 3] * 6)
+        return F.concat(first_12, F.pmod(10 - total % 10, F.lit(10)).cast("string"))
+
+    last = F.substring(clean, 10, 1)
+    last_value = F.when(last == "X", 10).otherwise(last.try_cast("int"))
+    valid_10 = (
+        clean.rlike(r"^\d{9}[\dX]$")
+        # Ten equal digits, such as 0000000000, pass the check but are placeholders.
+        & ~clean.rlike(r"^(\d)\1{9}$")
+        & ((weighted_sum(clean, range(10, 1, -1)) + last_value) % 11 == 0)
+    )
+    # Every book number starts with 978 or 979; 977, for example, is for periodicals.
+    valid_13 = clean.rlike(r"^97[89]\d{10}$") & (
+        with_check_digit(F.substring(clean, 1, 12)) == clean
+    )
+    converted = with_check_digit(F.concat(F.lit("978"), F.substring(clean, 1, 9)))
+    return F.when(valid_13, clean).when(valid_10, converted)
 
 
 def publication_year(text: Column, max_year: int) -> Column:
@@ -181,9 +244,13 @@ def build_editions(parsed: DataFrame) -> DataFrame:
 
     works = _array(F.col("r.works"), lambda item: _identifier(item["key"], "W"))
     authors = _array(F.col("r.authors"), lambda item: _identifier(item["key"], "A"))
-    languages = _array(
-        F.col("r.languages"), lambda item: _text(F.regexp_replace(item["key"], "^/languages/", ""))
+    languages = _array(F.col("r.languages"), lambda item: language_code(item["key"]))
+    # Both lists together: some values are in the wrong one. NULL marks an ISBN not valid.
+    no_isbn = F.array().cast("array<string>")
+    isbns = F.transform(
+        F.concat(F.coalesce("r.isbn_13", no_isbn), F.coalesce("r.isbn_10", no_isbn)), isbn_13
     )
+    parsed = parsed.withColumn("isbns", isbns)
     return parsed.select(
         _identifier(F.col("key"), "M").alias("edition_id"),
         _text(F.col("r.title")).alias("title"),
@@ -192,8 +259,8 @@ def build_editions(parsed: DataFrame) -> DataFrame:
         authors.alias("author_ids"),
         _text(F.col("r.publish_date")).alias("publish_date"),
         languages.alias("languages"),
-        _array(F.col("r.isbn_10"), _text).alias("isbn_10"),
-        _array(F.col("r.isbn_13"), _text).alias("isbn_13"),
+        F.array_distinct(F.array_compact("isbns")).alias("isbn_13"),
+        F.size(F.filter("isbns", lambda isbn: isbn.isNull())).alias("invalid_isbns"),
         _array(F.col("r.publishers"), _text).alias("publishers"),
         F.col("r.number_of_pages").alias("number_of_pages"),
         "revision",

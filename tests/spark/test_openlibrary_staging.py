@@ -14,6 +14,8 @@ from literary_data_platform.transform.openlibrary_staging import (
     build_editions,
     build_events,
     build_works,
+    isbn_13,
+    language_code,
     main,
     parse_json,
     publication_year,
@@ -70,8 +72,9 @@ def test_edition(spark):
     content = {
         "title": "Emma",
         "works": [{"key": "/works/OL1W"}],
-        "languages": [{"key": "/languages/eng"}, {"key": "/languages/fre"}],
+        "languages": [{"key": "/languages/eng"}, {"key": "/languages/und"}],
         "publish_date": "November 21, 1998",
+        "isbn_10": ["0141439580", "0-14-143951-3", "123"],
         "isbn_13": ["9780141439587"],
         "number_of_pages": 474,
     }
@@ -79,10 +82,65 @@ def test_edition(spark):
     row = build(spark, "editions", build_editions, "/books/OL1M", content)
 
     assert (row.edition_id, row.work_ids) == ("OL1M", ["OL1W"])
-    assert row.languages == ["eng", "fre"]
+    assert row.languages == ["eng"]
     assert row.publish_date == "November 21, 1998"
-    assert (row.isbn_13, row.isbn_10) == (["9780141439587"], [])  # a missing list is empty
+    # The first ISBN-10 is the same number as the ISBN-13.
+    assert (row.isbn_13, row.invalid_isbns) == (["9780141439587", "9780141439518"], 1)
     assert row.number_of_pages == 474
+
+
+def test_edition_without_lists(spark):
+    row = build(spark, "editions", build_editions, "/books/OL1M", {"title": "Emma"})
+
+    assert (row.work_ids, row.author_ids, row.languages) == ([], [], [])
+    assert (row.isbn_13, row.invalid_isbns) == ([], 0)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("9780141439518", "9780141439518"),
+        ("978-0-14-143951-8", "9780141439518"),
+        ("\u200e9780141439518", "9780141439518"),  # an invisible character
+        ("0141439513", "9780141439518"),  # from ISBN-10
+        ("080442957X", "9780804429573"),
+        ("080442957x", "9780804429573"),
+        ("9780141439519", None),  # wrong check digit
+        ("0141439514", None),
+        ("388377247", None),  # nine digits
+        ("978979944795X", None),
+        ("9771234567003", None),  # a periodical, with a right check digit
+        ("0000000000", None),
+        ("1111111111", None),
+        ("B00GVG133U", None),  # an Amazon code
+        ("", None),
+        (None, None),
+    ],
+)
+def test_isbn_13(spark, value, expected):
+    frame = spark.createDataFrame([(value,)], "value STRING")
+
+    (row,) = frame.select(isbn_13(frame.value).alias("isbn")).collect()
+
+    assert row.isbn == expected
+
+
+@pytest.mark.parametrize(
+    ("key", "code"),
+    [
+        ("/languages/ita", "ita"),
+        ("/languages/cmn", "chi"),
+        ("/languages/esp", "epo"),
+        ("/languages/und", None),
+        (None, None),
+    ],
+)
+def test_language_code(spark, key, code):
+    frame = spark.createDataFrame([(key,)], "key STRING")
+
+    (row,) = frame.select(language_code(frame.key).alias("code")).collect()
+
+    assert row.code == code
 
 
 @pytest.mark.parametrize(
