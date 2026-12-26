@@ -465,9 +465,13 @@ for every 128 MiB of compressed dump. Snapshot 2026-11-30.
 | Dump | Rows | Discarded | gzip | Parquet | Files | Time |
 | --- | --- | --- | --- | --- | --- | --- |
 | authors | 15,635,340 | 0 | 793,263,272 bytes | 923,500,613 bytes | 6 | 40 s |
+| works | 42,129,289 | 0 | 4,123,004,703 bytes | 4,770,137,087 bytes | 31 | 173 s |
+| editions | 57,378,709 | 0 | 12,739,698,596 bytes | 14,451,160,405 bytes | 95 | 440 s |
 
 - Checked on 2026-12-26 on the stored files: same number of rows as the dump, every key
-  different, no missing revision or date, the first 3,000 records of the dump identical,
-  no unfinished upload.
-- The Parquet files of the authors are 16% larger than the gzip, with sizes within 0.2% of
-  each other. The gain here is not space: it is that six tasks can read them at once.
+  different, no missing revision or date, the first records of the dump identical (3,000 of
+  the authors, 60 of works and editions), no unfinished upload.
+- The Parquet files are 13-16% larger than the gzip. The gain here is not space: it is that
+  many tasks can read them at once. The files of a table differ in size by about 1% at most.
+- The job goes through 140-150 MB of uncompressed text per second, all three dumps alike:
+  the single task that reads the gzip sets the pace.
