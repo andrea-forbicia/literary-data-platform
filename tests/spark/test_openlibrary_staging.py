@@ -9,6 +9,7 @@ pytest.importorskip("pyspark", reason="PySpark is only in the Spark image: make 
 from literary_data_platform.ingestion.openlibrary import dump_file_name, raw_key
 from literary_data_platform.raw_layer import write_manifest
 from literary_data_platform.transform import openlibrary_records
+from literary_data_platform.transform.lake_tables import is_complete
 from literary_data_platform.transform.openlibrary_staging import (
     build_authors,
     build_editions,
@@ -304,7 +305,10 @@ def stage(s3, test_bucket, spark, spark_environ):
     """Function that stores a small snapshot and runs both commands on it."""
     environ = {**spark_environ, "S3_BUCKET": test_bucket}
 
-    def store_and_stage(snapshot: date, *tables: str, convert: bool = True) -> int:
+    def store_and_stage(
+        snapshot: date, *tables: str, convert: bool = True, good_rows: int = 300
+    ) -> int:
+        """Two bad works and one bad rating, among ``good_rows`` good ones of each."""
         start = "\t3\t2026-01-01T00:00:00\t"
         works = [
             "/type/work\t/works/OL1W"
@@ -319,6 +323,10 @@ def stage(s3, test_bucket, spark, spark_environ):
             "/type/work\t/works/ia:emma" + start + '{"key": "/works/ia:emma", "title": "Emma"}'
         )
         ratings = ["/works/OL1W\t\\N\t5\t2018-06-20", "/works/OL1W\t\\N\t?\t2018-06-20"]
+        for number in range(100, 100 + good_rows):
+            key = f"/works/OL{number}W"
+            works.append(f'/type/work\t{key}{start}{{"key": "{key}", "title": "Good"}}')
+            ratings.append(f"{key}\t\\N\t4\t2018-06-20")
         files = []
         for dump, lines in {"works": works, "ratings": ratings}.items():
             body = gzip.compress("".join(f"{line}\n" for line in lines).encode())
@@ -341,19 +349,40 @@ def test_command_writes_the_tables_and_reports_bad_records(spark, test_bucket, s
     assert stage(snapshot, "works", "ratings") == 0
 
     works = spark.read.parquet(f"s3a://{test_bucket}/{table_prefix('works', snapshot)}")
-    assert {(row.work_id, row.title) for row in works.collect()} == {
+    assert {(row.work_id, row.title) for row in works.where("title != 'Good'").collect()} == {
         ("OL1W", "Emma"),
+    }
+    assert {(row.work_id, row.title) for row in works.where("title IS NULL").collect()} == {
         ("OL3W", None),
     }
     ratings = spark.read.parquet(f"s3a://{test_bucket}/{table_prefix('ratings', snapshot)}")
-    assert [row.rating for row in ratings.collect()] == [5]
+    assert [row.rating for row in ratings.where("work_id = 'OL1W'").collect()] == [5]
     assert {row.first_publish_year for row in works.collect()} == {1815, None}
-    assert "works: 2 rows" in caplog.text
+    assert "works: 302 rows" in caplog.text
     assert "works: a year in 1 of 2 dates" in caplog.text
     assert "works: discarded 1 records, not JSON" in caplog.text
     assert "works: discarded 1 records without an identifier" in caplog.text
     assert "works: 1 records with a field of an unexpected type" in caplog.text
     assert "ratings: discarded 1 malformed rows" in caplog.text
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("day", "table", "message"),
+    [
+        (4, "works", "works: discarded 2 rows of 54, more than 1%"),
+        (5, "ratings", "ratings: discarded 1 rows of 52, more than 1%"),
+    ],
+)
+def test_too_many_discarded_rows_leave_no_complete_table(
+    s3, test_bucket, stage, caplog, day, table, message
+):
+    snapshot = date(1970, 1, day)
+
+    assert stage(snapshot, table, good_rows=50) == 1
+
+    assert message in caplog.text
+    assert not is_complete(s3, test_bucket, table_prefix(table, snapshot))
 
 
 @pytest.mark.integration

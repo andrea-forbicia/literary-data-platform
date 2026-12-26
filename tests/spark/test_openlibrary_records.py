@@ -11,6 +11,7 @@ from pyspark.errors import PySparkException
 
 from literary_data_platform.ingestion.openlibrary import dump_file_name, raw_key
 from literary_data_platform.raw_layer import write_manifest
+from literary_data_platform.transform import openlibrary_records
 from literary_data_platform.transform.openlibrary_records import (
     BYTES_PER_PARTITION,
     main,
@@ -126,6 +127,46 @@ def test_dump_becomes_a_complete_table(s3, test_bucket, spark, convert, caplog):
     }
     assert {row.key for row in table.collect()} == {f"/authors/OL{n}A" for n in range(100)}
     assert "discarded 1 malformed rows of 101" in caplog.text
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("day", "lines", "message"),
+    [
+        (5, [author(1)] * 98 + ["not a record"] * 2, "discarded 2 rows of 100, more than 1%"),
+        (6, [], "the source has no rows"),
+    ],
+    ids=["too many malformed rows", "empty dump"],
+)
+def test_a_dump_that_changed_is_not_a_complete_table(
+    s3, test_bucket, convert, caplog, day, lines, message
+):
+    snapshot = date(1980, 1, day)
+
+    # Twice: the second run must not skip the table of the first one.
+    for _ in range(2):
+        assert convert(snapshot, dump(*lines)) == 1
+        assert message in caplog.text
+        assert "_SUCCESS" not in stored(s3, test_bucket, snapshot)
+        caplog.clear()
+
+
+@pytest.mark.integration
+def test_rows_lost_while_writing_leave_no_complete_table(
+    s3, test_bucket, convert, caplog, monkeypatch
+):
+    snapshot = date(1980, 1, 7)
+    write = openlibrary_records.write_records
+
+    def lose_a_row(*args):
+        rows, discarded = write(*args)
+        return rows + 1, discarded
+
+    monkeypatch.setattr(openlibrary_records, "write_records", lose_a_row)
+
+    assert convert(snapshot, dump(author(1))) == 1
+    assert "has 1 rows instead of 2" in caplog.text
+    assert "_SUCCESS" not in stored(s3, test_bucket, snapshot)
 
 
 @pytest.mark.integration

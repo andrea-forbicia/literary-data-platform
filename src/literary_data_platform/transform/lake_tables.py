@@ -7,7 +7,8 @@ Spark writes, so a table that has it is complete (decision D45).
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -18,13 +19,56 @@ if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
 
 
+# Largest share of the rows of a dump that a job may discard. The dumps always have a few odd
+# rows; more than this means that their structure has changed (the same limit as D42).
+MAX_DISCARDED_SHARE = 0.01
+
+
 class MissingTableError(ObjectStorageError):
     """A table that a job needs is not there, or is not complete."""
+
+
+class RejectedTableError(ObjectStorageError):
+    """A table was written, but its content cannot be trusted."""
 
 
 def is_complete(client: BaseClient, bucket: str, prefix: str) -> bool:
     """Whether the table under ``prefix`` was written to the end."""
     return head_object(client, bucket, prefix + "_SUCCESS") is not None
+
+
+def mark_incomplete(client: BaseClient, bucket: str, prefix: str) -> None:
+    """Remove ``_SUCCESS`` from the table under ``prefix``, if it is there."""
+    client.delete_object(Bucket=bucket, Key=prefix + "_SUCCESS")
+
+
+@contextmanager
+def checked_table(client: BaseClient, bucket: str, prefix: str) -> Iterator[None]:
+    """Write and check a table inside this block: if it fails, the table is not complete.
+
+    Spark writes ``_SUCCESS`` at the end of the job, before we can compare the counts. Left
+    there after a failed check, it would make the next run skip a wrong table.
+    """
+    try:
+        yield
+    except BaseException:  # Ctrl+C before the end of the checks too
+        mark_incomplete(client, bucket, prefix)
+        raise
+
+
+def check_discarded(table: str, discarded: int, rows: int) -> None:
+    """Stop if too many of the ``rows`` read from a dump were discarded, or if it was empty.
+
+    Raises:
+        RejectedTableError: more than ``MAX_DISCARDED_SHARE``.
+    """
+    if rows == 0:
+        raise RejectedTableError(f"{table}: the source has no rows")
+    if discarded / rows > MAX_DISCARDED_SHARE:
+        raise RejectedTableError(
+            f"{table}: discarded {discarded} rows of {rows}, more than "
+            f"{MAX_DISCARDED_SHARE:.0%}: check the dump with make openlibrary-schema"
+        )
 
 
 def table_files(client: BaseClient, bucket: str, prefix: str) -> list[str]:

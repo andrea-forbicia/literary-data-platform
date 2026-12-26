@@ -49,6 +49,8 @@ from literary_data_platform.raw_layer import (
     read_manifest,
 )
 from literary_data_platform.transform.lake_tables import (
+    check_discarded,
+    checked_table,
     is_complete,
     parse_arguments,
     read_tables,
@@ -452,13 +454,18 @@ DERIVED_TABLES = {
 def stage_records(
     spark: SparkSession, source: str, target: str, table: str, snapshot: date
 ) -> None:
-    """Build authors, works or editions from the Parquet records in ``source``."""
+    """Build authors, works or editions from the Parquet records in ``source``.
+
+    Raises:
+        RejectedTableError: too many records were discarded.
+    """
     from pyspark.sql import Observation
     from pyspark.sql import functions as F
 
     odd = Observation()
     parsed = parse_json(spark.read.parquet(source), table).observe(
         odd,
+        F.count(F.lit(1)).alias("rows"),
         # No key: the text is not JSON at all. Otherwise only some fields were lost.
         F.count_if(F.col("r.key").isNull()).alias("unreadable"),
         F.count_if(F.col("r.key").isNotNull() & F.col("r._corrupt").isNotNull()).alias("partial"),
@@ -495,10 +502,16 @@ def stage_records(
             table,
             odd.get["partial"],
         )
+    discarded = odd.get["unreadable"] + unidentified.get["rows"]
+    check_discarded(table, discarded, odd.get["rows"])
 
 
 def stage_events(spark: SparkSession, source: str, target: str, table: str) -> None:
-    """Build ratings or reading_log from the dump in ``source``."""
+    """Build ratings or reading_log from the dump in ``source``.
+
+    Raises:
+        RejectedTableError: too many rows were discarded.
+    """
     from pyspark.sql import Observation
     from pyspark.sql import functions as F
 
@@ -506,10 +519,13 @@ def stage_events(spark: SparkSession, source: str, target: str, table: str) -> N
     valid = F.col("work_id").isNotNull() & F.col(name).isNotNull() & F.col("date").isNotNull()
     odd = Observation()
     events = build_events(spark.read.text(source, lineSep="\n"), name, kind)
-    events = events.observe(odd, F.count_if(~valid).alias("discarded")).where(valid)
+    events = events.observe(
+        odd, F.count(F.lit(1)).alias("rows"), F.count_if(~valid).alias("discarded")
+    ).where(valid)
     logger.info("%s: %d rows", table, write_table(events, target))
     if odd.get["discarded"]:
         logger.warning("%s: discarded %d malformed rows", table, odd.get["discarded"])
+    check_discarded(table, odd.get["discarded"], odd.get["rows"])
 
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
@@ -544,12 +560,14 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
                 prefixes = [table_prefix(name, snapshot) for name in needed]
                 frames = read_tables(spark, client, storage.bucket, prefixes)
                 logger.info("%s: %d rows", table, write_table(derive(*frames, snapshot), target))
-            elif table in RECORD_TABLES:
-                source = f"{lake}/{records_prefix(table, snapshot)}"
-                stage_records(spark, source, target, table, snapshot)
             else:
-                dump = EVENT_TABLES[table][0]
-                stage_events(spark, f"{lake}/{raw_key(dump, snapshot)}", target, table)
+                with checked_table(client, storage.bucket, prefix):
+                    if table in RECORD_TABLES:
+                        source = f"{lake}/{records_prefix(table, snapshot)}"
+                        stage_records(spark, source, target, table, snapshot)
+                    else:
+                        source = f"{lake}/{raw_key(EVENT_TABLES[table][0], snapshot)}"
+                        stage_events(spark, source, target, table)
             logger.info("%s: stored in %s (%.0f s)", table, target, time.monotonic() - started)
     except (SettingError, *STORAGE_ERRORS) as exc:
         logger.error("Staging not built: %s", exc)

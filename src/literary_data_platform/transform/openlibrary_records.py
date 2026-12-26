@@ -31,12 +31,17 @@ from literary_data_platform.config import SettingError, load_env_file
 from literary_data_platform.ingestion.openlibrary import dump_file_name, raw_key
 from literary_data_platform.object_storage import (
     STORAGE_ERRORS,
-    ObjectStorageError,
     s3_client,
     s3_settings,
 )
 from literary_data_platform.raw_layer import latest_snapshot, read_manifest
-from literary_data_platform.transform.lake_tables import is_complete, parse_arguments
+from literary_data_platform.transform.lake_tables import (
+    RejectedTableError,
+    check_discarded,
+    checked_table,
+    is_complete,
+    parse_arguments,
+)
 from literary_data_platform.transform.spark_session import lake_url, spark_session
 
 if TYPE_CHECKING:
@@ -130,7 +135,8 @@ def convert_dump(spark: SparkSession, source: str, target: str, dump: str, size_
     """Convert one dump and check that the table has all the rows.
 
     Raises:
-        ObjectStorageError: the Parquet files do not hold the rows that were written.
+        RejectedTableError: too many malformed rows, or the Parquet files do not hold the
+            rows that were written.
     """
     started = time.monotonic()
     partitions = partition_count(size_bytes)
@@ -139,14 +145,16 @@ def convert_dump(spark: SparkSession, source: str, target: str, dump: str, size_
     lines = spark.read.text(source, lineSep="\n")
     rows, discarded = write_records(parse_records(lines, RECORD_TYPES[dump]), target, partitions)
 
+    if discarded:
+        logger.warning("%s: discarded %d malformed rows of %d", dump, discarded, rows)
+    check_discarded(dump, discarded, rows)
+
     # Cheap: Parquet keeps the number of rows in the footer of every file.
     stored = spark.read.parquet(target).count()
     if stored != rows - discarded:
-        raise ObjectStorageError(
-            f"{target} has {stored} rows instead of {rows - discarded}: run again with --force"
+        raise RejectedTableError(
+            f"{target} has {stored} rows instead of {rows - discarded}: run again"
         )
-    if discarded:
-        logger.warning("%s: discarded %d malformed rows of %d", dump, discarded, rows)
     logger.info("%s: %d rows in %s (%.0f s)", dump, stored, target, time.monotonic() - started)
 
 
@@ -168,13 +176,14 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             if is_complete(client, storage.bucket, prefix) and not args.force:
                 logger.info("Skipping %s: %s/%s is already complete", dump, lake, prefix)
                 continue
-            convert_dump(
-                spark_session("openlibrary-records", environ),
-                source=f"{lake}/{raw_key(dump, snapshot)}",
-                target=f"{lake}/{prefix}",
-                dump=dump,
-                size_bytes=sizes[dump_file_name(dump, snapshot)],
-            )
+            with checked_table(client, storage.bucket, prefix):
+                convert_dump(
+                    spark_session("openlibrary-records", environ),
+                    source=f"{lake}/{raw_key(dump, snapshot)}",
+                    target=f"{lake}/{prefix}",
+                    dump=dump,
+                    size_bytes=sizes[dump_file_name(dump, snapshot)],
+                )
     except (SettingError, *STORAGE_ERRORS) as exc:
         logger.error("Dumps not converted: %s", exc)
         return 1
