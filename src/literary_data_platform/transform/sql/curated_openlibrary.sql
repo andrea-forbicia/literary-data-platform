@@ -56,7 +56,9 @@ CREATE TABLE curated.editions (
 CREATE TABLE curated.work_authors (
     work_id   text    NOT NULL,
     author_id text    NOT NULL,
-    position  integer NOT NULL CHECK (position >= 1)  -- order in the source, 1 = first
+    position  integer NOT NULL CHECK (position >= 1)  -- order in the source; it can start
+                                                      -- after 1, if the first author is not
+                                                      -- in the dump
 );
 
 CREATE TABLE curated.edition_languages (
