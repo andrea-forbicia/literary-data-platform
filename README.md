@@ -44,7 +44,7 @@ anything (D43).
 - **In the data lake: by snapshot date, and no further.** Tables are split into files, not into
   folders by year or language: Spark reads each of them whole, so smaller folders would only create
   many small files.
-- **In PostgreSQL: the reading log, by year (D52).** It is the largest table, with 13.3 million
+- **In PostgreSQL: the reading log, by year (D52).** It is the table with most rows, 13.3 million
   events from 2017 to 2026. Measured against the same rows in a single table:
 
   | Query | Partitioned by year | Single table | Single table, index on the date |
