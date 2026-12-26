@@ -551,3 +551,17 @@ different: these are different records that may describe the same thing.
   author. "John Smith" is 103 authors, "Unknown" 357.
 - Same name and same birth date: 23,511 groups, 47,649 authors. Some are not a real date
   (`19..`: 15 David Wright).
+
+After `make openlibrary-staging TABLES="author_duplicates edition_duplicates"` (D49):
+
+| Table | Duplicates | Groups | Time |
+| --- | --- | --- | --- |
+| author_duplicates | 40,469 | 38,615 | 9 s |
+| edition_duplicates | 1,584,473 (2.8% of the editions) | 1,343,887 | 48 s |
+
+- No canonical record is itself a duplicate. The largest group of editions has 361
+  duplicates (ISBN 9780665561566), all with the same title.
+- On 300 random duplicates of each kind: 72% of the editions have the same year as their
+  canonical record, 54% the same work, so **works are duplicated too** (phase 3, 3.1.4). Of
+  the 124 pairs of authors with both death dates, 69 have different ones, among them typing
+  mistakes (1984 and 1994) and notes (`[from old catalog]`).

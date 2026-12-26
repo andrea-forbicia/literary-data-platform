@@ -14,7 +14,10 @@ from literary_data_platform.transform.openlibrary_staging import (
     build_editions,
     build_events,
     build_works,
+    find_author_duplicates,
+    find_edition_duplicates,
     isbn_13,
+    isbn_characters,
     language_code,
     main,
     parse_json,
@@ -120,7 +123,7 @@ def test_edition_without_lists(spark):
 def test_isbn_13(spark, value, expected):
     frame = spark.createDataFrame([(value,)], "value STRING")
 
-    (row,) = frame.select(isbn_13(frame.value).alias("isbn")).collect()
+    (row,) = frame.select(isbn_13(isbn_characters(frame.value)).alias("isbn")).collect()
 
     assert row.isbn == expected
 
@@ -209,6 +212,52 @@ def test_events(spark):
     assert tuple(bad) == ("OL1W", "OL2M", None, None)
 
 
+EDITIONS = "edition_id STRING, title STRING, isbn_13 ARRAY<STRING>"
+FIRST, SECOND = "9780141439518", "9780141439587"
+
+
+def test_edition_duplicates_need_the_same_isbn_and_title(spark):
+    editions = spark.createDataFrame(
+        [
+            ("OL10M", "EMMA!", [FIRST]),
+            ("OL9M", "Emma", [FIRST]),  # the oldest: 9 comes before 10
+            ("OL11M", "Emma", [SECOND, FIRST]),  # compared by its smallest ISBN
+            ("OL12M", "Persuasion", [FIRST]),  # another title
+            ("OL13M", "Emma", [SECOND]),  # another ISBN
+            ("OL14M", "Emma", []),
+            ("OL15M", "Emma", []),
+            ("OL16M", None, [FIRST]),
+            ("OL17M", "...", [FIRST]),
+            ("OL18M", "!", [FIRST]),
+        ],
+        EDITIONS,
+    )
+
+    rows = find_edition_duplicates(editions, date(2026, 11, 30)).collect()
+
+    assert {tuple(row) for row in rows} == {("OL10M", "OL9M"), ("OL11M", "OL9M")}
+
+
+def test_author_duplicates_need_the_same_name_and_birth_year(spark):
+    authors = spark.createDataFrame(
+        [
+            ("OL1A", "Denis Bajram", "1970"),
+            ("OL2A", "denis bajram", "9 May 1970"),
+            ("OL3A", "Denis Bajram", "1971"),
+            ("OL4A", "Denis Bajram", None),
+            ("OL5A", "David Wright", "19.."),  # not a year
+            ("OL6A", "David Wright", "19.."),
+            ("OL7A", "André Gide", "1869"),
+            ("OL8A", "Andre Gide", "1869"),  # an accent is a difference
+        ],
+        "author_id STRING, name STRING, birth_date STRING",
+    )
+
+    rows = find_author_duplicates(authors, date(2026, 11, 30)).collect()
+
+    assert [tuple(row) for row in rows] == [("OL2A", "OL1A")]
+
+
 # On the object storage
 
 
@@ -274,3 +323,22 @@ def test_missing_records_stop_the_command(stage, caplog):
     assert stage(date(1970, 1, 2), "ratings", "works", convert=False) == 1
 
     assert 'run make openlibrary-records DUMPS="works"' in caplog.text
+
+
+@pytest.mark.integration
+def test_duplicates_are_built_from_the_staging_table(s3, test_bucket, spark, spark_environ, caplog):
+    snapshot = date(1970, 1, 3)
+    write_manifest(s3, test_bucket, "openlibrary", snapshot, [])
+    argv = ["edition_duplicates", "--date", str(snapshot)]
+    environ = {**spark_environ, "S3_BUCKET": test_bucket}
+
+    assert main(argv, environ=environ) == 1
+    assert "no staging table editions" in caplog.text
+
+    rows = [("OL1M", "Emma", [FIRST]), ("OL2M", "Emma", [FIRST])]
+    editions = spark.createDataFrame(rows, EDITIONS)
+    editions.write.parquet(f"s3a://{test_bucket}/{table_prefix('editions', snapshot)}")
+
+    assert main(argv, environ=environ) == 0
+    path = f"s3a://{test_bucket}/{table_prefix('edition_duplicates', snapshot)}"
+    assert [tuple(row) for row in spark.read.parquet(path).collect()] == [("OL2M", "OL1M")]

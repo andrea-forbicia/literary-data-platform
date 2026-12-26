@@ -12,6 +12,12 @@ dumps of ratings and reading log, and writes one table per entity::
   isbn_13, invalid_isbns, publishers, number_of_pages, publish_year
 - ``ratings``: work_id, edition_id, rating, date
 - ``reading_log``: work_id, edition_id, shelf, date
+- ``author_duplicates``: author_id, canonical_id
+- ``edition_duplicates``: edition_id, canonical_id
+
+The last two are built from ``authors`` and ``editions``. They list the records that describe
+the same person or book as an older record, ``canonical_id`` (decision D49): nothing is
+deleted from the other tables. They must be rebuilt after the table they come from.
 
 The first three also keep ``revision`` and ``last_modified``. Fields with several values are
 array columns (decision D46): one row per entity here, bridge tables in the curated layer. A
@@ -53,7 +59,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-TABLES = ("authors", "works", "editions", "ratings", "reading_log")
+TABLES = (
+    "authors",
+    "works",
+    "editions",
+    "ratings",
+    "reading_log",
+    "author_duplicates",
+    "edition_duplicates",
+)
 
 # The JSON fields to read, for each dump. The schema is written here and not inferred:
 # inferring it would read every record twice, and one odd record could change the type of a
@@ -87,6 +101,9 @@ YEAR_PATTERN = r"(?<!\d)\d{4}(?!\d)"
 # Printing with movable type started in Europe about 1450. The few older years in the dumps
 # are mostly placeholders, such as 1000 or 1200.
 MIN_YEAR = 1450
+
+# Authors can be older than printing. Years of three digits are not looked for.
+MIN_BIRTH_YEAR = 1000
 
 
 # Codes that are not in the MARC list used by Open Library, with the one to use. cmn and yue
@@ -141,8 +158,18 @@ def language_code(key: Column) -> Column:
     return F.nullif(code, F.lit(UNKNOWN_LANGUAGE))
 
 
-def isbn_13(value: Column) -> Column:
+def isbn_characters(value: Column) -> Column:
+    """An ISBN without hyphens, spaces and invisible characters, in upper case."""
+    from pyspark.sql import functions as F
+
+    return F.upper(F.regexp_replace(value, "[^0-9A-Za-z]", ""))
+
+
+def isbn_13(clean: Column) -> Column:
     """An ISBN of 10 or 13 digits as ISBN-13, NULL if it is not valid (decision D48).
+
+    ``clean`` is the result of ``isbn_characters``, already computed: it appears tens of times
+    in this formula, and Spark would repeat its regular expression every time.
 
     The last digit of an ISBN is computed from the others, so it reveals typing mistakes:
 
@@ -154,9 +181,6 @@ def isbn_13(value: Column) -> Column:
     An ISBN-10 becomes an ISBN-13 with 978 in front and a new last digit.
     """
     from pyspark.sql import functions as F
-
-    # Hyphens, spaces and invisible characters are not part of the number.
-    clean = F.upper(F.regexp_replace(value, "[^0-9A-Za-z]", ""))
 
     def weighted_sum(text: Column, weights: Sequence[int]) -> Column:
         # try_cast: Spark may compute this also for a value that is not a number.
@@ -185,7 +209,7 @@ def isbn_13(value: Column) -> Column:
     return F.when(valid_13, clean).when(valid_10, converted)
 
 
-def publication_year(text: Column, max_year: int) -> Column:
+def single_year(text: Column, min_year: int, max_year: int) -> Column:
     """The year written in a free-text date, NULL when in doubt (decision D47).
 
     There is a year only if the text has a single plausible one. The same year twice
@@ -194,8 +218,13 @@ def publication_year(text: Column, max_year: int) -> Column:
     from pyspark.sql import functions as F
 
     found = F.regexp_extract_all(text, F.lit(YEAR_PATTERN), F.lit(0)).cast("array<int>")
-    years = F.array_distinct(F.filter(found, lambda year: year.between(MIN_YEAR, max_year)))
+    years = F.array_distinct(F.filter(found, lambda year: year.between(min_year, max_year)))
     return F.when(F.size(years) == 1, F.get(years, F.lit(0)))
+
+
+def publication_year(text: Column, max_year: int) -> Column:
+    """The year of a publication date, from the start of printing to ``max_year``."""
+    return single_year(text, MIN_YEAR, max_year)
 
 
 def parse_json(records: DataFrame, dump: str) -> DataFrame:
@@ -247,9 +276,9 @@ def build_editions(parsed: DataFrame) -> DataFrame:
     languages = _array(F.col("r.languages"), lambda item: language_code(item["key"]))
     # Both lists together: some values are in the wrong one. NULL marks an ISBN not valid.
     no_isbn = F.array().cast("array<string>")
-    isbns = F.transform(
-        F.concat(F.coalesce("r.isbn_13", no_isbn), F.coalesce("r.isbn_10", no_isbn)), isbn_13
-    )
+    values = F.concat(F.coalesce("r.isbn_13", no_isbn), F.coalesce("r.isbn_10", no_isbn))
+    # Two steps, so that every value is cleaned once.
+    isbns = F.transform(F.transform(values, isbn_characters), isbn_13)
     parsed = parsed.withColumn("isbns", isbns)
     return parsed.select(
         _identifier(F.col("key"), "M").alias("edition_id"),
@@ -285,10 +314,69 @@ def build_events(lines: DataFrame, name: str, kind: str) -> DataFrame:
     )
 
 
+def _comparable(text: Column) -> Column:
+    """Text to compare names and titles: lower case, only letters, accents and digits."""
+    from pyspark.sql import functions as F
+
+    return F.nullif(F.regexp_replace(F.lower(text), r"[^\p{L}\p{M}\p{N}]", ""), F.lit(""))
+
+
+def find_duplicates(rows: DataFrame, identifier: str, *key: Column) -> DataFrame:
+    """Rows with the same ``key`` as an older one: ``identifier`` and ``canonical_id``.
+
+    The canonical record is the one with the smallest number in the identifier, the first
+    that was created: the choice does not change when newer records arrive. A row with a NULL
+    in the key is never a duplicate, and it is removed before the shuffle: the rows without a
+    key would all end up in the same partition.
+    """
+    from pyspark.sql import Window
+    from pyspark.sql import functions as F
+
+    names = [f"key_{i}" for i in range(len(key))]
+    # As a number: as text, OL10M would come before OL9M.
+    number = F.regexp_extract(identifier, r"\d+", 0).cast("bigint")
+    keyed = rows.select(
+        identifier,
+        number.alias("number"),
+        *[column.alias(name) for column, name in zip(key, names, strict=True)],
+    ).dropna(subset=names)
+    oldest = F.min_by(identifier, "number").over(Window.partitionBy(*names))
+    return (
+        keyed.withColumn("canonical_id", oldest)
+        .where(F.col(identifier) != F.col("canonical_id"))
+        .select(identifier, "canonical_id")
+    )
+
+
+def find_author_duplicates(authors: DataFrame, snapshot: date) -> DataFrame:
+    """Authors with the same name and the same year of birth."""
+    from pyspark.sql import functions as F
+
+    born = single_year(F.col("birth_date"), MIN_BIRTH_YEAR, snapshot.year)
+    return find_duplicates(authors, "author_id", _comparable(F.col("name")), born)
+
+
+def find_edition_duplicates(editions: DataFrame, snapshot: date) -> DataFrame:
+    """Editions with the same ISBN and the same title.
+
+    An edition with several ISBNs is compared by the smallest one, so that every edition is
+    in one group only.
+    """
+    from pyspark.sql import functions as F
+
+    return find_duplicates(
+        editions, "edition_id", F.array_min("isbn_13"), _comparable(F.col("title"))
+    )
+
+
 RECORD_TABLES = {"authors": build_authors, "works": build_works, "editions": build_editions}
 EVENT_TABLES = {
     "ratings": ("ratings", "rating", "int"),
     "reading_log": ("reading-log", "shelf", "string"),
+}
+DUPLICATE_TABLES = {
+    "author_duplicates": ("authors", find_author_duplicates),
+    "edition_duplicates": ("editions", find_edition_duplicates),
 }
 
 
@@ -412,7 +500,17 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             started = time.monotonic()
             spark = spark_session("openlibrary-staging", environ)
             target = f"{lake}/{prefix}"
-            if table in RECORD_TABLES:
+            if table in DUPLICATE_TABLES:
+                name, find = DUPLICATE_TABLES[table]
+                source = table_prefix(name, snapshot)
+                if not is_complete(client, storage.bucket, source):
+                    raise IncompleteSnapshotError(
+                        f"no staging table {name} for {snapshot}: "
+                        f'run make openlibrary-staging TABLES="{name} {table}"'
+                    )
+                rows = write_table(find(spark.read.parquet(f"{lake}/{source}"), snapshot), target)
+                logger.info("%s: %d rows", table, rows)
+            elif table in RECORD_TABLES:
                 source = f"{lake}/{records_prefix(table, snapshot)}"
                 stage_records(spark, source, target, table, snapshot)
             else:

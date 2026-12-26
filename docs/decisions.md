@@ -1284,3 +1284,30 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - Ten equal digits pass the check of the ISBN-10 and are excluded explicitly.
   - Languages: `und` becomes a missing value; `cmn` and `yue` become `chi`, the only code for
     Chinese in the MARC list; the retired `esp` and `gae` become `epo` and `gla`.
+
+## D49. Duplicate authors and editions: listed, not deleted
+
+- **Status:** accepted (step 2.7.4, 2026-12-26)
+- **Context:** the identifiers of Open Library are all different, but different records can
+  describe the same book or person. The signals are weak: of the pairs of editions with the
+  same ISBN only 65% have the same title, and "John Smith" is 103 authors.
+- **Decision:** two small tables, `edition_duplicates` and `author_duplicates`, with the
+  identifier of the duplicate and the one of the canonical record, the oldest of its group.
+  Two editions are duplicates if they have the same ISBN and the same title, two authors if
+  they have the same name and the same year of birth. Names and titles are compared without
+  case, spaces and punctuation.
+- **Alternatives considered:**
+  - *Delete the duplicates.* Smaller tables. Rejected: works, ratings and reading log point to
+    records that would no longer exist, and a mistake of the rule would delete a real book.
+  - *A `canonical_id` column in authors and editions.* Nothing to join. Rejected: finding the
+    groups needs the finished table, so every change of the rule would parse the JSON again.
+    The curated layer can add the column.
+- **Consequences:**
+  - Whoever counts books or authors must use these tables; the curated layer does it once.
+  - The rule prefers to miss a duplicate rather than to join two different records. It does
+    not see different spellings (`André` and `Andre`), authors without a birth date (87%) or
+    editions without an ISBN (37%).
+  - Two people with the same name born in the same year are joined by mistake.
+  - An edition with several ISBNs is compared only by the smallest, so the groups do not
+    overlap and one pass is enough.
+  - The tables must be rebuilt after `authors` or `editions`.
