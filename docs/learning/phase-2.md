@@ -93,6 +93,8 @@ So the dumps are read once and written as Parquet, in many files of similar size
 Spark normally writes to a temporary folder and renames it at the end. On S3 a rename is a slow copy and is not atomic. The **S3A magic committer** uses the multipart upload: each task sends its files without completing them, and the end of the job completes them all, then writes `_SUCCESS`.
 
 - **Job killed halfway:** no `_SUCCESS`, so the next step refuses the table and the next run writes it again.
+- **Written, but wrong:** `_SUCCESS` says that Spark has finished, not that the data is right. After writing, the job compares the counts: if more than 1% of the rows were discarded, the dump was empty or some rows are missing, it removes `_SUCCESS` and stops. The code review found that before this check a dump with another structure gave an empty table marked as complete.
+- **`FORCE=1` interrupted halfway:** `_SUCCESS` is removed from all the tables asked for *before* the first one is written. The next run finishes the work, and old and new tables are never mixed.
 - **Run twice:** a table with `_SUCCESS` is skipped, unless `FORCE=1`.
 - **Weak point:** `FORCE=1` deletes the old table before writing the new one. **Iceberg** would replace it atomically and keep the history. Rejected for now: one more tool and a catalogue to run, for tables with one writer that can always be rebuilt.
 
@@ -251,7 +253,7 @@ ORDER BY decade;
 
 ## 8. Tests and CI (D54)
 
-- 412 tests with `make test`, 78 with `make test-spark`. The Spark ones run on a few rows written by hand, with a real SeaweedFS.
+- 428 tests with `make test`, 88 with `make test-spark`. The Spark ones run on a few rows written by hand, with a real SeaweedFS.
 - The CI has **two jobs** at the same time: `lint-and-test`, with PostgreSQL and SeaweedFS as service containers, and `test-spark`, which builds the image the jobs really use.
 - **Why the same image?** A test is worth as much as its environment resembles the real one. Installing PySpark on the CI machine would test another combination of versions.
 - **The gap that was there:** without PySpark the Spark tests were *skipped*, and the check was green all the same. A skipped test looks like a passed one: count them.
