@@ -721,3 +721,29 @@ First run with the Spark job, on GitHub Actions on 2026-12-26.
 
 The skipped ones are the 23 `data` tests, which read the local data lake, and the 3 files of
 Spark tests, which run in the other job. No cache for the image: the time is acceptable.
+
+## Tables rebuilt after the code review of phase 2
+
+On 2026-12-26, same snapshot (2026-11-30), with the fixes of the review.
+
+Staging (`make openlibrary-staging FORCE=1`), 8m20s from the first table to the last:
+
+| Table | Rows | Time | Before |
+| --- | --- | --- | --- |
+| authors | 15,635,340 | 31 s | 22 s |
+| works | 42,129,289 | 95 s | 98 s |
+| editions | 57,378,702 | 263 s | 479 s |
+| ratings | 1,080,014 | 2 s | 2 s |
+| reading_log | 13,503,908 | 18 s | 17 s |
+| author_duplicates | 40,469 | 10 s | 9 s |
+| edition_duplicates | 1,584,473 | 46 s | 48 s |
+| subset_works | 5,292,175 | 35 s | 40 s |
+
+- The rows are the same as before in every table. No title, subtitle, name or birth date has a
+  space of any kind at the ends any more (checked on every row).
+- The new rule of the languages takes the editions from 479 to 263 s on the whole dump. The
+  estimate on 4 files of 95 was about 300 s less; the real gain is 216 s.
+
+Curated (`make openlibrary-curated FORCE=1`): the nine tables in 133 s (139 s before), 796 MB. Same
+rows as before in every table; identifiers unique, no reference without its dimension, totals of
+`work_stats` equal to the rows of the facts.
