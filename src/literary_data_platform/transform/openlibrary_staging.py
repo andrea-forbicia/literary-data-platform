@@ -122,6 +122,10 @@ SUBSET_YEARS = (1800, 1930)
 # gae are the retired codes of Esperanto and Scottish Gaelic.
 LANGUAGE_REPLACEMENTS = {"cmn": "chi", "yue": "chi", "esp": "epo", "gae": "gla"}
 
+# Every character that Python considers a space: tabs, line breaks, no-break spaces, the wide
+# space of Chinese and Japanese texts (U+3000)... By default, trim only removes " ".
+SPACES = "".join(char for char in map(chr, range(0x10000)) if char.isspace())
+
 # "Undetermined": the same as no language.
 UNKNOWN_LANGUAGE = "und"
 
@@ -138,7 +142,7 @@ def _text(value: Column) -> Column:
     """
     from pyspark.sql import functions as F
 
-    return F.nullif(F.trim(F.translate(value, "\x00", "")), F.lit(""))
+    return F.nullif(F.trim(F.translate(value, "\x00", ""), F.lit(SPACES)), F.lit(""))
 
 
 def _identifier(value: Column, letter: str) -> Column:

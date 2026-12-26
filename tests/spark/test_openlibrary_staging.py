@@ -183,6 +183,22 @@ def test_nul_characters_are_removed(spark):
     assert row.title == "Emma"
 
 
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Emma\t", "Emma"),
+        ("\r\n Emma \n", "Emma"),
+        ("\u3000紅樓夢\u00a0", "紅樓夢"),
+        ("Pride\tand\nPrejudice", "Pride\tand\nPrejudice"),  # only at the ends
+        ("\t\u3000 ", None),
+    ],
+)
+def test_spaces_of_every_kind_are_removed_at_the_ends(spark, title, expected):
+    row = build(spark, "works", build_works, "/works/OL1W", {"title": title})
+
+    assert row.title == expected
+
+
 def test_a_wrong_type_loses_one_field_and_is_marked(spark):
     text = json.dumps({"key": "/works/OL1W", "title": "Emma", "subjects": "England"})
 
