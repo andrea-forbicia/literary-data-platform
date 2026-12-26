@@ -76,19 +76,19 @@ test-spark:
 ## make up). Authors by default; others with DUMPS="works editions". A complete table is
 ## skipped, unless FORCE=1.
 openlibrary-records:
-	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_records $(DUMPS) $(if $(FORCE),--force)
+	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_records $(DUMPS) $(if $(filter 1,$(FORCE)),--force)
 
 ## Build the Open Library staging tables in staging/openlibrary/<date>/<table>/ (needs make up
 ## and openlibrary-records). All of them, or TABLES="authors ratings". A complete table is
 ## skipped, unless FORCE=1.
 openlibrary-staging:
-	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_staging $(TABLES) $(if $(FORCE),--force)
+	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_staging $(TABLES) $(if $(filter 1,$(FORCE)),--force)
 
 ## Build the curated star schema in curated/openlibrary/<date>/<table>/ (needs make up and
 ## openlibrary-staging). All the tables, or TABLES="works work_authors". A complete table is
 ## skipped, unless FORCE=1: after a change in the staging rebuild them all.
 openlibrary-curated:
-	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_curated $(TABLES) $(if $(FORCE),--force)
+	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_curated $(TABLES) $(if $(filter 1,$(FORCE)),--force)
 
 ## Load the curated tables of the latest Open Library snapshot into the PostgreSQL curated
 ## schema, in one transaction (needs make up and openlibrary-curated).
