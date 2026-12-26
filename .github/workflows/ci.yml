@@ -85,3 +85,21 @@ jobs:
 
       - name: Test
         run: make test
+
+  # The tests of the Spark jobs, in the image the jobs really use (D54). A job of its own:
+  # it runs at the same time as the other one, which does not have to wait for the image.
+  test-spark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Compose reads its settings from .env. The example is enough: the object storage is
+      # created by this job and thrown away with it, so its password is not a secret.
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      # Builds the image, starts SeaweedFS, waits until it is healthy and runs pytest.
+      - name: Test
+        run: make test-spark

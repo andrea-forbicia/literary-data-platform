@@ -1418,3 +1418,24 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - `work_stats` still counts them: it is not used for these two questions.
   - The rule is repeated in every query. Phase 3 (data checks) is the place to turn it into a
     flag, and to notice the next jump in the counts.
+
+## D54. Spark tests in CI: a separate job that builds our image
+
+- **Status:** accepted (step 2.12, 2026-12-26)
+- **Context:** the 78 tests of the Spark jobs run in the Spark container (`make test-spark`),
+  and `make test` skips them because the `.venv` has no PySpark. The CI only ran `make test`: a
+  change that breaks a transformation would have stayed green.
+- **Decision:** a second job, `test-spark`, copies `.env.example` to `.env` and runs
+  `make test-spark`: it builds the image of `docker/spark/Dockerfile`, starts SeaweedFS with
+  Compose and runs the tests.
+- **Alternatives considered:**
+  - *PySpark and Java installed on the CI machine, in the existing job.* No image to build.
+    Rejected: another environment than the one of the jobs, with the versions of the S3
+    libraries written in two places.
+- **Consequences:**
+  - The same command and the same image locally and in CI. A broken Dockerfile, Compose file or
+    `.env.example` is found too.
+  - The image is large (2.85 GB) and is built from zero at every run. If the time measured on
+    GitHub is a problem, the layers can be cached.
+  - The two jobs run at the same time. A pull request is blocked by a red `test-spark` only if
+    the check is added to the required ones of the ruleset on `main`.
