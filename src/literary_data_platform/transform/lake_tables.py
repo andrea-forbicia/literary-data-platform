@@ -1,0 +1,87 @@
+"""What the Spark jobs share: their command line, and reading and writing tables.
+
+A table is a folder of Parquet files in the data lake. ``_SUCCESS`` is the last object that
+Spark writes, so a table that has it is complete (decision D45).
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+from datetime import date
+from typing import TYPE_CHECKING
+
+from literary_data_platform.object_storage import ObjectStorageError, head_object
+
+if TYPE_CHECKING:
+    from botocore.client import BaseClient
+    from pyspark.sql import DataFrame, SparkSession
+
+
+class MissingTableError(ObjectStorageError):
+    """A table that a job needs is not there, or is not complete."""
+
+
+def is_complete(client: BaseClient, bucket: str, prefix: str) -> bool:
+    """Whether the table under ``prefix`` was written to the end."""
+    return head_object(client, bucket, prefix + "_SUCCESS") is not None
+
+
+def read_tables(
+    spark: SparkSession, client: BaseClient, bucket: str, prefixes: Sequence[str]
+) -> list[DataFrame]:
+    """The tables under ``prefixes``, in the same order.
+
+    Raises:
+        MissingTableError: some of them are not complete. All of them are named.
+    """
+    missing = [prefix for prefix in prefixes if not is_complete(client, bucket, prefix)]
+    if missing:
+        raise MissingTableError(f"tables to build first in s3://{bucket}: {', '.join(missing)}")
+    return [spark.read.parquet(f"s3a://{bucket}/{prefix}") for prefix in prefixes]
+
+
+def write_table(table: DataFrame, path: str) -> int:
+    """Write a table as Parquet, in place of the one that is there; return its rows.
+
+    The rows are counted while they are written: a separate ``count`` would compute the
+    whole table a second time.
+    """
+    from pyspark.sql import Observation
+    from pyspark.sql import functions as F
+
+    counts = Observation()
+    table = table.observe(counts, F.count(F.lit(1)).alias("rows"))
+    table.write.mode("overwrite").parquet(path, compression="zstd")
+    return counts.get["rows"]
+
+
+def parse_arguments(
+    argv: Sequence[str] | None,
+    description: str,
+    names: Sequence[str],
+    default: Sequence[str] | None = None,
+) -> argparse.Namespace:
+    """Arguments of a job: ``names`` to build, ``date`` of the snapshot and ``force``."""
+    default = default or names
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument(
+        "names",
+        nargs="*",
+        metavar="NAME",
+        help=f"what to build, among {', '.join(names)} (default: {' '.join(default)})",
+    )
+    parser.add_argument(
+        "--date",
+        type=date.fromisoformat,
+        default=None,
+        help="snapshot date, YYYY-MM-DD (default: the latest one in the raw layer)",
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="write again a table that is already complete"
+    )
+    args = parser.parse_args(argv)
+    if unknown := [name for name in args.names if name not in names]:
+        parser.error(f"unknown: {', '.join(unknown)} (choose from {', '.join(names)})")
+    args.names = args.names or list(default)
+    return args

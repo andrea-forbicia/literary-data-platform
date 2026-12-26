@@ -34,7 +34,6 @@ Run it with ``make openlibrary-staging`` or, inside the Spark container::
 
 from __future__ import annotations
 
-import argparse
 import logging
 import time
 from collections.abc import Mapping, Sequence
@@ -49,11 +48,13 @@ from literary_data_platform.raw_layer import (
     latest_snapshot,
     read_manifest,
 )
-from literary_data_platform.transform.openlibrary_records import (
-    SOURCE,
+from literary_data_platform.transform.lake_tables import (
     is_complete,
-    records_prefix,
+    parse_arguments,
+    read_tables,
+    write_table,
 )
+from literary_data_platform.transform.openlibrary_records import SOURCE, records_prefix
 from literary_data_platform.transform.spark_session import lake_url, spark_session
 
 if TYPE_CHECKING:
@@ -448,17 +449,6 @@ DERIVED_TABLES = {
 }
 
 
-def write_table(table: DataFrame, path: str) -> int:
-    """Write a table as Parquet, counting its rows on the way."""
-    from pyspark.sql import Observation
-    from pyspark.sql import functions as F
-
-    counts = Observation()
-    table = table.observe(counts, F.count(F.lit(1)).alias("rows"))
-    table.write.mode("overwrite").parquet(path, compression="zstd")
-    return counts.get["rows"]
-
-
 def stage_records(
     spark: SparkSession, source: str, target: str, table: str, snapshot: date
 ) -> None:
@@ -524,26 +514,7 @@ def stage_events(spark: SparkSession, source: str, target: str, table: str) -> N
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
     """Command line entry point. Returns the process exit code: 0 on success, 1 on error."""
-    parser = argparse.ArgumentParser(description="Build the Open Library staging tables.")
-    parser.add_argument(
-        "tables",
-        nargs="*",
-        metavar="TABLE",
-        help=f"tables to build, among {', '.join(TABLES)} (default: all)",
-    )
-    parser.add_argument(
-        "--date",
-        type=date.fromisoformat,
-        default=None,
-        help="snapshot date, YYYY-MM-DD (default: the latest one in the raw layer)",
-    )
-    parser.add_argument(
-        "--force", action="store_true", help="write again a table that is already complete"
-    )
-    args = parser.parse_args(argv)
-    tables = args.tables or TABLES
-    if unknown := [table for table in tables if table not in TABLES]:
-        parser.error(f"unknown table: {', '.join(unknown)} (choose from {', '.join(TABLES)})")
+    args = parse_arguments(argv, "Build the Open Library staging tables.", TABLES)
 
     try:
         storage = s3_settings(environ)
@@ -551,7 +522,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         snapshot = args.date or latest_snapshot(client, storage.bucket, SOURCE)
         read_manifest(client, storage.bucket, SOURCE, snapshot)  # stops if not complete
         # Checked before the first table: a missing input must not stop the run halfway.
-        for table in tables:
+        for table in args.names:
             if table in RECORD_TABLES and not is_complete(
                 client, storage.bucket, records_prefix(table, snapshot)
             ):
@@ -560,7 +531,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
                     f'run make openlibrary-records DUMPS="{table}"'
                 )
         lake = lake_url(environ)
-        for table in tables:
+        for table in args.names:
             prefix = table_prefix(table, snapshot)
             if is_complete(client, storage.bucket, prefix) and not args.force:
                 logger.info("Skipping %s: %s/%s is already complete", table, lake, prefix)
@@ -570,18 +541,8 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             target = f"{lake}/{prefix}"
             if table in DERIVED_TABLES:
                 needed, derive = DERIVED_TABLES[table]
-                sources = {name: table_prefix(name, snapshot) for name in needed}
-                missing = [
-                    name
-                    for name, source in sources.items()
-                    if not is_complete(client, storage.bucket, source)
-                ]
-                if missing:
-                    raise IncompleteSnapshotError(
-                        f"no staging table {', '.join(missing)} for {snapshot}: run "
-                        f'make openlibrary-staging TABLES="{" ".join(missing)} {table}"'
-                    )
-                frames = [spark.read.parquet(f"{lake}/{source}") for source in sources.values()]
+                prefixes = [table_prefix(name, snapshot) for name in needed]
+                frames = read_tables(spark, client, storage.bucket, prefixes)
                 logger.info("%s: %d rows", table, write_table(derive(*frames, snapshot), target))
             elif table in RECORD_TABLES:
                 source = f"{lake}/{records_prefix(table, snapshot)}"

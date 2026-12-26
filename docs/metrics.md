@@ -597,3 +597,30 @@ same number computed outside Spark before writing the job.
 - What the curated layer will hold: 10,889,517 editions, 2,325,766 authors and 5,868,528
   work-author pairs. 171,765 works have no author; 45 of the authors do not exist in the
   dump of the authors; 3 editions have two works.
+
+## Open Library curated layer (step 2.8)
+
+`make openlibrary-curated` on 2026-12-26, 139 s for the nine tables (796 MB of Parquet).
+
+| Table | Rows | Parquet | Time |
+| --- | --- | --- | --- |
+| works | 5,292,175 | 124.3 MB | 26 s |
+| work_authors | 5,865,910 | 36.5 MB | 16 s |
+| authors | 2,315,979 | 33.7 MB | 7 s |
+| editions | 10,889,517 | 411.7 MB | 39 s |
+| edition_languages | 9,669,818 | 35.8 MB | 17 s |
+| edition_isbns | 7,149,586 | 63.0 MB | 10 s |
+| ratings | 1,067,745 | 7.8 MB | 3 s |
+| reading_log | 13,341,065 | 57.7 MB | 12 s |
+| work_stats | 5,292,175 | 25.6 MB | 9 s |
+
+- Checked on the stored files: identifiers unique in every dimension, no identifier in a
+  bridge or in a fact without its dimension, and the totals of `work_stats` equal to the rows
+  of the facts.
+- Lost with respect to the staging: 12,269 ratings and 162,843 rows of the reading log (1.1%
+  and 1.2%), all of works that are not in the dump.
+- `work_stats` counts 10,498,445 editions, 391,072 fewer than the rows of `editions`: the
+  duplicates inside the same work.
+- **46% of the ratings are of 2026** (489,619, against 82,869 in 2025). To look into before
+  showing a trend of the ratings over time.
+- The work most often marked as read is *Atomic Habits*, 1,785 times.

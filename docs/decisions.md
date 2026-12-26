@@ -1339,3 +1339,27 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - The first year of a work depends on its worst-dated edition.
   - Editions without a work (3%) are never in the subset.
   - The filter of phase 3 for the linking can use `in_period`.
+
+## D51. Curated model of Open Library: a star schema
+
+- **Status:** accepted (step 2.8, 2026-12-26)
+- **Context:** the curated layer must answer analytical questions (most read authors, ratings
+  by decade), feed the API and, in phase 7, the text-to-SQL.
+- **Decision:** a star schema on the works of the subset (D50). Dimensions `works`, `authors`
+  and `editions`; bridges `work_authors`, `edition_languages` and `edition_isbns`; facts
+  `ratings` and `reading_log`, one row for each event. On top of them `work_stats`, one row
+  for each work with its counts.
+- **Alternatives considered:**
+  - *Only aggregated tables.* Simple and fast queries. Rejected: the detail is lost, and every
+    new question needs a new table. A total can be computed from the detail, not the opposite.
+- **Consequences:**
+  - Most questions need a few joins, and the bridges are a trap: joining the ratings to the
+    authors counts the rating of a work with two authors twice. `work_stats` aggregates every
+    table before joining it.
+  - Every identifier in a bridge or a fact exists in its dimension. An edition that is not
+    there becomes NULL in the facts, and the event keeps its work.
+  - Duplicate authors are replaced by the canonical one. Duplicate editions stay, with
+    `canonical_edition_id`: the canonical record is often under another work.
+  - No calendar dimension: PostgreSQL extracts year and month from a date, and the project has
+    no holidays or fiscal years.
+  - Subjects and publishers stay in the staging until a question needs them.

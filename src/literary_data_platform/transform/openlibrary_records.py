@@ -20,7 +20,6 @@ inside the Spark container::
 
 from __future__ import annotations
 
-import argparse
 import logging
 import math
 import time
@@ -33,15 +32,14 @@ from literary_data_platform.ingestion.openlibrary import dump_file_name, raw_key
 from literary_data_platform.object_storage import (
     STORAGE_ERRORS,
     ObjectStorageError,
-    head_object,
     s3_client,
     s3_settings,
 )
 from literary_data_platform.raw_layer import latest_snapshot, read_manifest
+from literary_data_platform.transform.lake_tables import is_complete, parse_arguments
 from literary_data_platform.transform.spark_session import lake_url, spark_session
 
 if TYPE_CHECKING:
-    from botocore.client import BaseClient
     from pyspark.sql import DataFrame, SparkSession
 
 logger = logging.getLogger(__name__)
@@ -65,11 +63,6 @@ BYTES_PER_PARTITION = 128 * 1024 * 1024
 def records_prefix(dump: str, snapshot: date) -> str:
     """Start of the keys of the Parquet records of a dump."""
     return f"staging/{SOURCE}/{snapshot.isoformat()}/records/{dump}/"
-
-
-def is_complete(client: BaseClient, bucket: str, prefix: str) -> bool:
-    """Whether a table was written to the end: Spark leaves ``_SUCCESS`` as the last thing."""
-    return head_object(client, bucket, prefix + "_SUCCESS") is not None
 
 
 def partition_count(size_bytes: int) -> int:
@@ -159,26 +152,9 @@ def convert_dump(spark: SparkSession, source: str, target: str, dump: str, size_
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
     """Command line entry point. Returns the process exit code: 0 on success, 1 on error."""
-    parser = argparse.ArgumentParser(description="Convert the Open Library dumps to Parquet.")
-    parser.add_argument(
-        "dumps",
-        nargs="*",
-        metavar="DUMP",
-        help=f"dumps to convert, among {', '.join(RECORD_TYPES)} (default: authors)",
+    args = parse_arguments(
+        argv, "Convert the Open Library dumps to Parquet.", tuple(RECORD_TYPES), DEFAULT_DUMPS
     )
-    parser.add_argument(
-        "--date",
-        type=date.fromisoformat,
-        default=None,
-        help="snapshot date, YYYY-MM-DD (default: the latest one in the raw layer)",
-    )
-    parser.add_argument(
-        "--force", action="store_true", help="write again a table that is already complete"
-    )
-    args = parser.parse_args(argv)
-    dumps = args.dumps or DEFAULT_DUMPS
-    if unknown := [dump for dump in dumps if dump not in RECORD_TYPES]:
-        parser.error(f"unknown dump: {', '.join(unknown)} (choose from {', '.join(RECORD_TYPES)})")
 
     try:
         storage = s3_settings(environ)
@@ -187,7 +163,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         manifest = read_manifest(client, storage.bucket, SOURCE, snapshot)
         sizes = {file["name"]: file["size_bytes"] for file in manifest["files"]}
         lake = lake_url(environ)
-        for dump in dumps:
+        for dump in args.names:
             prefix = records_prefix(dump, snapshot)
             if is_complete(client, storage.bucket, prefix) and not args.force:
                 logger.info("Skipping %s: %s/%s is already complete", dump, lake, prefix)

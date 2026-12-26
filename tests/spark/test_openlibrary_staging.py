@@ -371,7 +371,10 @@ def test_duplicates_are_built_from_the_staging_table(s3, test_bucket, spark, spa
     environ = {**spark_environ, "S3_BUCKET": test_bucket}
 
     assert main(argv, environ=environ) == 1
-    assert "no staging table editions" in caplog.text
+    assert (
+        f"tables to build first in s3://{test_bucket}: {table_prefix('editions', snapshot)}"
+        in caplog.text
+    )
 
     rows = [("OL1M", "Emma", [FIRST]), ("OL2M", "Emma", [FIRST])]
     editions = spark.createDataFrame(rows, EDITIONS)

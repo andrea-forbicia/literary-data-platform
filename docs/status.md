@@ -57,7 +57,8 @@ Update this file at the end of every session.
   - 2.7.3 Every valid ISBN as ISBN-13 in one column (D48), language codes of the MARC list.
   - 2.7.4 Duplicates are listed in `author_duplicates` (40,469) and `edition_duplicates` (1,584,473), not deleted (D49). Works have duplicates too: for phase 3. The rule of the languages had made editions 2.5 times slower: measured and fixed (`docs/metrics.md`).
   - 2.7.5 `subset_works` (5,292,175 works) lists the works that go on to the curated layer, of the period or with readers (D50).
-- **Next step:** 2.8 (curated layer), starting from the data model.
+  - 2.8 Curated layer, nine tables: star schema (D51) in `transform/openlibrary_curated.py`, `make openlibrary-curated`. What the Spark jobs share is now in `transform/lake_tables.py`.
+- **Next step:** 2.9 (load into PostgreSQL), starting from whether to partition the reading log.
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.
