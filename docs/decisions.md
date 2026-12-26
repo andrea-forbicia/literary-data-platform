@@ -1218,3 +1218,23 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     and divided into files. The gzip is read by one task, once.
   - The rows are divided by the hash of their key, not at random: the content of each file
     does not change if a task is repeated.
+
+## D46. Open Library staging model: one row per entity, lists as array columns
+
+- **Status:** accepted (step 2.7.1, 2026-12-26)
+- **Context:** editions and works have fields with several values (authors, languages, ISBNs,
+  subjects, publishers), and most fields can be missing.
+- **Decision:** five tables (`authors`, `works`, `editions`, `ratings`, `reading_log`). A field
+  with several values is an array column. The bridge tables are built in the curated layer
+  (step 2.8), where the questions decide which ones are needed.
+- **Alternatives considered:**
+  - *Bridge tables in the staging, as for Gutenberg (D20).* The same model for both sources.
+    Rejected: the Gutenberg staging goes straight into PostgreSQL, where arrays are awkward;
+    here there is a curated layer in between. The JSON would be parsed once for every bridge
+    table, or kept in memory, and cleaning is simpler with one row per entity.
+- **Consequences:**
+  - The two staging layers have different models: the curated layer makes them alike.
+  - A missing list is an empty array and a missing text is NULL.
+  - The JSON schema is written in the code, not inferred. A field with another type becomes
+    NULL and is counted; text that is not JSON is discarded and counted.
+  - Elements without a value and repetitions inside a list are removed.

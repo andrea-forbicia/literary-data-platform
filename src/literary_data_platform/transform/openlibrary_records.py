@@ -41,6 +41,7 @@ from literary_data_platform.raw_layer import latest_snapshot, read_manifest
 from literary_data_platform.transform.spark_session import lake_url, spark_session
 
 if TYPE_CHECKING:
+    from botocore.client import BaseClient
     from pyspark.sql import DataFrame, SparkSession
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,11 @@ BYTES_PER_PARTITION = 128 * 1024 * 1024
 def records_prefix(dump: str, snapshot: date) -> str:
     """Start of the keys of the Parquet records of a dump."""
     return f"staging/{SOURCE}/{snapshot.isoformat()}/records/{dump}/"
+
+
+def is_complete(client: BaseClient, bucket: str, prefix: str) -> bool:
+    """Whether a table was written to the end: Spark leaves ``_SUCCESS`` as the last thing."""
+    return head_object(client, bucket, prefix + "_SUCCESS") is not None
 
 
 def partition_count(size_bytes: int) -> int:
@@ -183,8 +189,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         lake = lake_url(environ)
         for dump in dumps:
             prefix = records_prefix(dump, snapshot)
-            complete = head_object(client, storage.bucket, prefix + "_SUCCESS") is not None
-            if complete and not args.force:
+            if is_complete(client, storage.bucket, prefix) and not args.force:
                 logger.info("Skipping %s: %s/%s is already complete", dump, lake, prefix)
                 continue
             convert_dump(

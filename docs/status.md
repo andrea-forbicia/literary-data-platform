@@ -52,7 +52,8 @@ Update this file at the end of every session.
   - 2.7 Spark staging, in progress: Spark 4.2.1 in its own image (D44, `docker/spark/Dockerfile`, dependency group `spark`), `transform/spark_session.py`, `make spark-shell`. On 2026-12-26 Spark read the ratings from the object storage with the same counts measured in 2.3, and the authors dump (793 MB) as a single partition, as expected from a gzip file.
   - 2.7.0 Records in Parquet: `transform/openlibrary_records.py`, `make openlibrary-records`, tables written with the S3A magic committer (D45). The tests with Spark are in `tests/spark/` and run with `make test-spark`; the CI does not run them yet (to add in 2.12).
     On 2026-12-26 authors, works and editions (115,143,338 records) were converted in 11 minutes and checked; numbers in `docs/metrics.md`.
-- **Next step:** 2.7.1 (extract the JSON fields), starting from how to store the lists (authors, languages, ISBNs).
+  - 2.7.1 In progress: `transform/openlibrary_staging.py`, `make openlibrary-staging`: one table per entity, lists as array columns (D46).
+- **Next step:** finish 2.7.1, then 2.7.2 (publication dates into a year).
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.

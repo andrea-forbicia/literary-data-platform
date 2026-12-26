@@ -1,0 +1,172 @@
+import gzip
+import json
+from datetime import UTC, date, datetime
+
+import pytest
+
+pytest.importorskip("pyspark", reason="PySpark is only in the Spark image: make test-spark")
+
+from literary_data_platform.ingestion.openlibrary import dump_file_name, raw_key
+from literary_data_platform.raw_layer import write_manifest
+from literary_data_platform.transform import openlibrary_records
+from literary_data_platform.transform.openlibrary_staging import (
+    build_authors,
+    build_editions,
+    build_events,
+    build_works,
+    main,
+    parse_json,
+    table_prefix,
+)
+
+MODIFIED = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def records(spark, *texts: str, key: str = "/works/OL1W"):
+    rows = [(key, 3, MODIFIED, text) for text in texts]
+    return spark.createDataFrame(
+        rows, "key STRING, revision INT, last_modified TIMESTAMP, json STRING"
+    )
+
+
+def build(spark, dump: str, builder, key: str, content: dict):
+    """The staging row of one record."""
+    frame = records(spark, json.dumps({"key": key, **content}), key=key)
+    (row,) = builder(parse_json(frame, dump)).collect()
+    return row
+
+
+def test_author(spark):
+    row = build(
+        spark,
+        "authors",
+        build_authors,
+        "/authors/OL1A",
+        {"name": " Jane Austen ", "alternate_names": ["J. Austen", " "], "birth_date": ""},
+    )
+
+    assert (row.author_id, row.name, row.revision) == ("OL1A", "Jane Austen", 3)
+    assert row.alternate_names == ["J. Austen"]
+    assert (row.birth_date, row.death_date) == (None, None)
+
+
+def test_work_authors_in_every_form(spark):
+    role = {"type": {"key": "/type/author_role"}}
+    authors = [
+        {**role, "author": {"key": "/authors/OL2A"}},
+        {**role, "author": "/authors/OL1A"},  # the old form
+        role,  # nobody
+        {**role, "author": {"key": "/authors/OL2A"}, "role": "Editor"},  # repeated
+    ]
+
+    row = build(spark, "works", build_works, "/works/OL1W", {"title": "Emma", "authors": authors})
+
+    assert (row.work_id, row.title) == ("OL1W", "Emma")
+    assert row.author_ids == ["OL2A", "OL1A"]  # in the order of the source
+
+
+def test_edition(spark):
+    content = {
+        "title": "Emma",
+        "works": [{"key": "/works/OL1W"}],
+        "languages": [{"key": "/languages/eng"}, {"key": "/languages/fre"}],
+        "publish_date": "November 21, 1998",
+        "isbn_13": ["9780141439587"],
+        "number_of_pages": 474,
+    }
+
+    row = build(spark, "editions", build_editions, "/books/OL1M", content)
+
+    assert (row.edition_id, row.work_ids) == ("OL1M", ["OL1W"])
+    assert row.languages == ["eng", "fre"]
+    assert row.publish_date == "November 21, 1998"
+    assert (row.isbn_13, row.isbn_10) == (["9780141439587"], [])  # a missing list is empty
+    assert row.number_of_pages == 474
+
+
+def test_nul_characters_are_removed(spark):
+    row = build(spark, "works", build_works, "/works/OL1W", {"title": "Em\x00ma"})
+
+    assert row.title == "Emma"
+
+
+def test_a_wrong_type_loses_one_field_and_is_marked(spark):
+    text = json.dumps({"key": "/works/OL1W", "title": "Emma", "subjects": "England"})
+
+    (row,) = parse_json(records(spark, text), "works").collect()
+
+    assert (row.r.title, row.r.subjects) == ("Emma", None)
+    assert row.r["_corrupt"] == text
+
+
+def test_text_that_is_not_json_has_no_key(spark):
+    (row,) = parse_json(records(spark, '{"key": "/works/OL1W", "ti'), "works").collect()
+
+    assert row.r.key is None
+
+
+def test_events(spark):
+    lines = ["/works/OL1W\t\\N\t5\t2018-06-20", "/works/OL1W\t/books/OL2M\tfive\t2018-06-31"]
+    frame = spark.createDataFrame([(line,) for line in lines], "value STRING")
+
+    good, bad = build_events(frame, "rating", "int").collect()
+
+    assert tuple(good) == ("OL1W", None, 5, date(2018, 6, 20))
+    assert tuple(bad) == ("OL1W", "OL2M", None, None)
+
+
+# On the object storage
+
+
+@pytest.fixture
+def stage(s3, test_bucket, spark, spark_environ):
+    """Function that stores a small snapshot and runs both commands on it."""
+    environ = {**spark_environ, "S3_BUCKET": test_bucket}
+
+    def store_and_stage(snapshot: date, *tables: str, convert: bool = True) -> int:
+        start = "\t3\t2026-01-01T00:00:00\t"
+        works = [
+            "/type/work\t/works/OL1W" + start + '{"key": "/works/OL1W", "title": "Emma"}',
+            "/type/work\t/works/OL2W" + start + '{"key": "/works/OL2W", "title": "Cut',
+            "/type/work\t/works/OL3W" + start + '{"key": "/works/OL3W", "subjects": 1}',
+        ]
+        ratings = ["/works/OL1W\t\\N\t5\t2018-06-20", "/works/OL1W\t\\N\t?\t2018-06-20"]
+        files = []
+        for dump, lines in {"works": works, "ratings": ratings}.items():
+            body = gzip.compress("".join(f"{line}\n" for line in lines).encode())
+            s3.put_object(Bucket=test_bucket, Key=raw_key(dump, snapshot), Body=body)
+            files.append({"name": dump_file_name(dump, snapshot), "size_bytes": len(body)})
+        write_manifest(s3, test_bucket, "openlibrary", snapshot, files)
+        argv = ["--date", str(snapshot)]
+        if convert:
+            assert openlibrary_records.main(["works", *argv], environ=environ) == 0
+        return main([*tables, *argv], environ=environ)
+
+    return store_and_stage
+
+
+@pytest.mark.integration
+def test_command_writes_the_tables_and_reports_bad_records(spark, test_bucket, stage, caplog):
+    snapshot = date(1970, 1, 1)
+    caplog.set_level("INFO")
+
+    assert stage(snapshot, "works", "ratings") == 0
+
+    works = spark.read.parquet(f"s3a://{test_bucket}/{table_prefix('works', snapshot)}")
+    assert {(row.work_id, row.title) for row in works.collect()} == {
+        ("OL1W", "Emma"),
+        ("OL3W", None),
+    }
+    ratings = spark.read.parquet(f"s3a://{test_bucket}/{table_prefix('ratings', snapshot)}")
+    assert [row.rating for row in ratings.collect()] == [5]
+    assert "works: 2 rows" in caplog.text
+    assert "works: discarded 1 records, not JSON" in caplog.text
+    assert "works: 1 records with a field of an unexpected type" in caplog.text
+    assert "ratings: discarded 1 malformed rows" in caplog.text
+
+
+@pytest.mark.integration
+def test_missing_records_stop_the_command(stage, caplog):
+    assert stage(date(1970, 1, 2), "ratings", "works", convert=False) == 1
+
+    assert 'run make openlibrary-records DUMPS="works"' in caplog.text

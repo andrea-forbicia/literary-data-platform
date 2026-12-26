@@ -475,3 +475,17 @@ for every 128 MiB of compressed dump. Snapshot 2026-11-30.
   many tasks can read them at once. The files of a table differ in size by about 1% at most.
 - The job goes through 140-150 MB of uncompressed text per second, all three dumps alike:
   the single task that reads the gzip sets the pace.
+
+## Open Library staging tables (step 2.7.1)
+
+`make openlibrary-staging`, same settings as the records. Checked on the stored files on
+2026-12-26: no row lost, identifiers all found, the ratings by star equal to the dump.
+
+| Table | Rows | Discarded | Parquet | Files | Time |
+| --- | --- | --- | --- | --- | --- |
+| authors | 15,635,340 | 0 | 380,696,415 bytes | 8 | 22 s |
+| ratings | 1,080,014 | 0 | 8,690,033 bytes | 1 | 2 s |
+| reading_log | 13,503,908 | 0 | 111,227,521 bytes | 1 | 17 s |
+
+- Authors without a name: 2,317. Birth date known for 13% of the authors, death date for 4%.
+- With the fields in columns the authors take 59% less space than as JSON text.

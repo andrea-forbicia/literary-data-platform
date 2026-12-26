@@ -1,0 +1,313 @@
+"""Build the Open Library staging tables with Spark.
+
+Reads the records of ``openlibrary_records`` (Parquet with the JSON still as text) and the
+dumps of ratings and reading log, and writes one table per entity::
+
+    s3://$S3_BUCKET/staging/openlibrary/<YYYY-MM-DD>/<table>/
+
+- ``authors``: author_id, name, alternate_names, birth_date, death_date
+- ``works``: work_id, title, subtitle, author_ids, subjects, first_publish_date
+- ``editions``: edition_id, title, subtitle, work_ids, author_ids, publish_date, languages,
+  isbn_10, isbn_13, publishers, number_of_pages
+- ``ratings``: work_id, edition_id, rating, date
+- ``reading_log``: work_id, edition_id, shelf, date
+
+The first three also keep ``revision`` and ``last_modified``. Fields with several values are
+array columns (decision D46): one row per entity here, bridge tables in the curated layer. A
+missing list is an empty array, a missing or blank text is NULL. Identifiers lose their path:
+``/authors/OL1A`` becomes ``OL1A``.
+
+A table with ``_SUCCESS`` is complete and is not written again, unless ``--force`` is given.
+Run it with ``make openlibrary-staging`` or, inside the Spark container::
+
+    python -m literary_data_platform.transform.openlibrary_staging [--force] [TABLE ...]
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import time
+from collections.abc import Mapping, Sequence
+from datetime import date
+from typing import TYPE_CHECKING
+
+from literary_data_platform.config import SettingError, load_env_file
+from literary_data_platform.ingestion.openlibrary import raw_key
+from literary_data_platform.object_storage import STORAGE_ERRORS, s3_client, s3_settings
+from literary_data_platform.raw_layer import (
+    IncompleteSnapshotError,
+    latest_snapshot,
+    read_manifest,
+)
+from literary_data_platform.transform.openlibrary_records import (
+    SOURCE,
+    is_complete,
+    records_prefix,
+)
+from literary_data_platform.transform.spark_session import lake_url, spark_session
+
+if TYPE_CHECKING:
+    from pyspark.sql import Column, DataFrame, SparkSession
+
+logger = logging.getLogger(__name__)
+
+TABLES = ("authors", "works", "editions", "ratings", "reading_log")
+
+# The JSON fields to read, for each dump. The schema is written here and not inferred:
+# inferring it would read every record twice, and one odd record could change the type of a
+# column. A value of another type becomes NULL and fills _corrupt with the whole record.
+# The author of a work is a STRING because it has two forms, {"key": "/authors/OL1A"} and,
+# in a few records, "/authors/OL1A": Spark gives the text of both.
+JSON_SCHEMAS = {
+    "authors": """
+        key STRING, name STRING, alternate_names ARRAY<STRING>,
+        birth_date STRING, death_date STRING, _corrupt STRING""",
+    "works": """
+        key STRING, title STRING, subtitle STRING, authors ARRAY<STRUCT<author: STRING>>,
+        subjects ARRAY<STRING>, first_publish_date STRING, _corrupt STRING""",
+    "editions": """
+        key STRING, title STRING, subtitle STRING, works ARRAY<STRUCT<key: STRING>>,
+        authors ARRAY<STRUCT<key: STRING>>, publish_date STRING,
+        languages ARRAY<STRUCT<key: STRING>>, isbn_10 ARRAY<STRING>, isbn_13 ARRAY<STRING>,
+        publishers ARRAY<STRING>, number_of_pages INT, _corrupt STRING""",
+}
+
+
+def table_prefix(table: str, snapshot: date) -> str:
+    """Start of the keys of a staging table."""
+    return f"staging/{SOURCE}/{snapshot.isoformat()}/{table}/"
+
+
+def _text(value: Column) -> Column:
+    """Text without spaces around it and NUL characters; NULL if nothing is left.
+
+    JSON allows the character NUL (``\\u0000``), PostgreSQL does not.
+    """
+    from pyspark.sql import functions as F
+
+    return F.nullif(F.trim(F.translate(value, "\x00", "")), F.lit(""))
+
+
+def _identifier(value: Column, letter: str) -> Column:
+    """The identifier inside a key: ``/authors/OL1A`` gives ``OL1A``; NULL if there is none."""
+    from pyspark.sql import functions as F
+
+    return F.nullif(F.regexp_extract(value, rf"OL\d+{letter}\b", 0), F.lit(""))
+
+
+def _array(values: Column, convert) -> Column:
+    """Apply ``convert`` to every element, without NULLs and repetitions, in the same order.
+
+    A missing list becomes an empty array.
+    """
+    from pyspark.sql import functions as F
+
+    converted = F.array_distinct(F.array_compact(F.transform(values, convert)))
+    return F.coalesce(converted, F.array().cast("array<string>"))
+
+
+def parse_json(records: DataFrame, dump: str) -> DataFrame:
+    """Add to the records the column ``r`` with the fields of ``JSON_SCHEMAS``."""
+    from pyspark.sql import functions as F
+
+    options = {"columnNameOfCorruptRecord": "_corrupt"}
+    return records.withColumn("r", F.from_json("json", JSON_SCHEMAS[dump], options))
+
+
+def build_authors(parsed: DataFrame) -> DataFrame:
+    """One row per author."""
+    from pyspark.sql import functions as F
+
+    return parsed.select(
+        _identifier(F.col("key"), "A").alias("author_id"),
+        _text(F.col("r.name")).alias("name"),
+        _array(F.col("r.alternate_names"), _text).alias("alternate_names"),
+        _text(F.col("r.birth_date")).alias("birth_date"),
+        _text(F.col("r.death_date")).alias("death_date"),
+        "revision",
+        "last_modified",
+    )
+
+
+def build_works(parsed: DataFrame) -> DataFrame:
+    """One row per work."""
+    from pyspark.sql import functions as F
+
+    authors = _array(F.col("r.authors"), lambda item: _identifier(item["author"], "A"))
+    return parsed.select(
+        _identifier(F.col("key"), "W").alias("work_id"),
+        _text(F.col("r.title")).alias("title"),
+        _text(F.col("r.subtitle")).alias("subtitle"),
+        authors.alias("author_ids"),
+        _array(F.col("r.subjects"), _text).alias("subjects"),
+        _text(F.col("r.first_publish_date")).alias("first_publish_date"),
+        "revision",
+        "last_modified",
+    )
+
+
+def build_editions(parsed: DataFrame) -> DataFrame:
+    """One row per edition."""
+    from pyspark.sql import functions as F
+
+    works = _array(F.col("r.works"), lambda item: _identifier(item["key"], "W"))
+    authors = _array(F.col("r.authors"), lambda item: _identifier(item["key"], "A"))
+    languages = _array(
+        F.col("r.languages"), lambda item: _text(F.regexp_replace(item["key"], "^/languages/", ""))
+    )
+    return parsed.select(
+        _identifier(F.col("key"), "M").alias("edition_id"),
+        _text(F.col("r.title")).alias("title"),
+        _text(F.col("r.subtitle")).alias("subtitle"),
+        works.alias("work_ids"),
+        authors.alias("author_ids"),
+        _text(F.col("r.publish_date")).alias("publish_date"),
+        languages.alias("languages"),
+        _array(F.col("r.isbn_10"), _text).alias("isbn_10"),
+        _array(F.col("r.isbn_13"), _text).alias("isbn_13"),
+        _array(F.col("r.publishers"), _text).alias("publishers"),
+        F.col("r.number_of_pages").alias("number_of_pages"),
+        "revision",
+        "last_modified",
+    )
+
+
+def build_events(lines: DataFrame, name: str, kind: str) -> DataFrame:
+    """Table of ratings or reading log, from the lines of the dump (column ``value``).
+
+    ``name`` and ``kind`` are the name and type of the third column. A missing edition is
+    written ``\\N`` in the dump and has no identifier inside, so it becomes NULL.
+    """
+    from pyspark.sql import functions as F
+
+    parts = lines.select(F.split("value", "\t").alias("parts"))
+    return parts.select(
+        _identifier(F.get("parts", F.lit(0)), "W").alias("work_id"),
+        _identifier(F.get("parts", F.lit(1)), "M").alias("edition_id"),
+        F.get("parts", F.lit(2)).try_cast(kind).alias(name),
+        F.get("parts", F.lit(3)).try_cast("date").alias("date"),
+    )
+
+
+RECORD_TABLES = {"authors": build_authors, "works": build_works, "editions": build_editions}
+EVENT_TABLES = {
+    "ratings": ("ratings", "rating", "int"),
+    "reading_log": ("reading-log", "shelf", "string"),
+}
+
+
+def write_table(table: DataFrame, path: str) -> int:
+    """Write a table as Parquet, counting its rows on the way."""
+    from pyspark.sql import Observation
+    from pyspark.sql import functions as F
+
+    counts = Observation()
+    table = table.observe(counts, F.count(F.lit(1)).alias("rows"))
+    table.write.mode("overwrite").parquet(path, compression="zstd")
+    return counts.get["rows"]
+
+
+def stage_records(spark: SparkSession, source: str, target: str, table: str) -> None:
+    """Build authors, works or editions from the Parquet records in ``source``."""
+    from pyspark.sql import Observation
+    from pyspark.sql import functions as F
+
+    odd = Observation()
+    parsed = parse_json(spark.read.parquet(source), table).observe(
+        odd,
+        # No key: the text is not JSON at all. Otherwise only some fields were lost.
+        F.count_if(F.col("r.key").isNull()).alias("unreadable"),
+        F.count_if(F.col("r.key").isNotNull() & F.col("r._corrupt").isNotNull()).alias("partial"),
+    )
+    rows = write_table(RECORD_TABLES[table](parsed.where("r.key IS NOT NULL")), target)
+    logger.info("%s: %d rows", table, rows)
+    if odd.get["unreadable"]:
+        logger.warning("%s: discarded %d records, not JSON", table, odd.get["unreadable"])
+    if odd.get["partial"]:
+        logger.warning(
+            "%s: %d records with a field of an unexpected type, now NULL",
+            table,
+            odd.get["partial"],
+        )
+
+
+def stage_events(spark: SparkSession, source: str, target: str, table: str) -> None:
+    """Build ratings or reading_log from the dump in ``source``."""
+    from pyspark.sql import Observation
+    from pyspark.sql import functions as F
+
+    _, name, kind = EVENT_TABLES[table]
+    valid = F.col("work_id").isNotNull() & F.col(name).isNotNull() & F.col("date").isNotNull()
+    odd = Observation()
+    events = build_events(spark.read.text(source, lineSep="\n"), name, kind)
+    events = events.observe(odd, F.count_if(~valid).alias("discarded")).where(valid)
+    logger.info("%s: %d rows", table, write_table(events, target))
+    if odd.get["discarded"]:
+        logger.warning("%s: discarded %d malformed rows", table, odd.get["discarded"])
+
+
+def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
+    """Command line entry point. Returns the process exit code: 0 on success, 1 on error."""
+    parser = argparse.ArgumentParser(description="Build the Open Library staging tables.")
+    parser.add_argument(
+        "tables",
+        nargs="*",
+        metavar="TABLE",
+        help=f"tables to build, among {', '.join(TABLES)} (default: all)",
+    )
+    parser.add_argument(
+        "--date",
+        type=date.fromisoformat,
+        default=None,
+        help="snapshot date, YYYY-MM-DD (default: the latest one in the raw layer)",
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="write again a table that is already complete"
+    )
+    args = parser.parse_args(argv)
+    tables = args.tables or TABLES
+    if unknown := [table for table in tables if table not in TABLES]:
+        parser.error(f"unknown table: {', '.join(unknown)} (choose from {', '.join(TABLES)})")
+
+    try:
+        storage = s3_settings(environ)
+        client = s3_client(storage)
+        snapshot = args.date or latest_snapshot(client, storage.bucket, SOURCE)
+        read_manifest(client, storage.bucket, SOURCE, snapshot)  # stops if not complete
+        # Checked before the first table: a missing input must not stop the run halfway.
+        for table in tables:
+            if table in RECORD_TABLES and not is_complete(
+                client, storage.bucket, records_prefix(table, snapshot)
+            ):
+                raise IncompleteSnapshotError(
+                    f"no Parquet records of {table} for {snapshot}: "
+                    f'run make openlibrary-records DUMPS="{table}"'
+                )
+        lake = lake_url(environ)
+        for table in tables:
+            prefix = table_prefix(table, snapshot)
+            if is_complete(client, storage.bucket, prefix) and not args.force:
+                logger.info("Skipping %s: %s/%s is already complete", table, lake, prefix)
+                continue
+            started = time.monotonic()
+            spark = spark_session("openlibrary-staging", environ)
+            target = f"{lake}/{prefix}"
+            if table in RECORD_TABLES:
+                stage_records(spark, f"{lake}/{records_prefix(table, snapshot)}", target, table)
+            else:
+                dump = EVENT_TABLES[table][0]
+                stage_events(spark, f"{lake}/{raw_key(dump, snapshot)}", target, table)
+            logger.info("%s: stored in %s (%.0f s)", table, target, time.monotonic() - started)
+    except (SettingError, *STORAGE_ERRORS) as exc:
+        logger.error("Staging not built: %s", exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    load_env_file()
+    raise SystemExit(main())
