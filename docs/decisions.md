@@ -1238,3 +1238,25 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - The JSON schema is written in the code, not inferred. A field with another type becomes
     NULL and is counted; text that is not JSON is discarded and counted.
   - Elements without a value and repetitions inside a list are removed.
+
+## D47. Publication year from free text: one plausible year, NULL when in doubt
+
+- **Status:** accepted (step 2.7.2, 2026-12-26)
+- **Context:** the publication date is free text: 109,306 different values in the 55.6
+  million dates of the editions. 99.76% contain exactly one group of four digits; the others
+  have none (`[n.d.]`, `200u`) or more than one (`between 1995 and 1999`).
+- **Decision:** look for groups of exactly four digits, keep those between 1450 and the year
+  after the snapshot, and use the year only if a single one is left. The original text stays
+  in its own column.
+- **Alternatives considered:**
+  - *An estimated year with its precision* (`200u` gives 2000, "decade"). It would save some
+    dates for the analyses by decade. Rejected: whoever forgets the precision sees false
+    peaks in 1900 and 2000, for about 0.2% of the dates.
+  - *A date format for each form.* Rejected: tens of formats and languages, to obtain a day
+    and a month that no question needs.
+- **Consequences:**
+  - Every year in the table is written in the source. A year with a doubt mark (`1565?`) is
+    taken as it is.
+  - Years of another calendar without the Gregorian one (`5753`) become NULL.
+  - Books printed before 1450, in Asia for example, have no year.
+  - A plausible but wrong year is not detected.

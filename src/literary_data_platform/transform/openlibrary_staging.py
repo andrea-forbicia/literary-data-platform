@@ -6,9 +6,10 @@ dumps of ratings and reading log, and writes one table per entity::
     s3://$S3_BUCKET/staging/openlibrary/<YYYY-MM-DD>/<table>/
 
 - ``authors``: author_id, name, alternate_names, birth_date, death_date
-- ``works``: work_id, title, subtitle, author_ids, subjects, first_publish_date
+- ``works``: work_id, title, subtitle, author_ids, subjects, first_publish_date,
+  first_publish_year
 - ``editions``: edition_id, title, subtitle, work_ids, author_ids, publish_date, languages,
-  isbn_10, isbn_13, publishers, number_of_pages
+  isbn_10, isbn_13, publishers, number_of_pages, publish_year
 - ``ratings``: work_id, edition_id, rating, date
 - ``reading_log``: work_id, edition_id, shelf, date
 
@@ -74,6 +75,20 @@ JSON_SCHEMAS = {
 }
 
 
+# The text with the publication date, and the column with the year found in it.
+PUBLICATION_COLUMNS = {
+    "works": ("first_publish_date", "first_publish_year"),
+    "editions": ("publish_date", "publish_year"),
+}
+
+# Exactly four digits: 1998 in "November 21, 1998", nothing in "20130106" or "200u".
+YEAR_PATTERN = r"(?<!\d)\d{4}(?!\d)"
+
+# Printing with movable type started in Europe about 1450. The few older years in the dumps
+# are mostly placeholders, such as 1000 or 1200.
+MIN_YEAR = 1450
+
+
 def table_prefix(table: str, snapshot: date) -> str:
     """Start of the keys of a staging table."""
     return f"staging/{SOURCE}/{snapshot.isoformat()}/{table}/"
@@ -105,6 +120,19 @@ def _array(values: Column, convert) -> Column:
 
     converted = F.array_distinct(F.array_compact(F.transform(values, convert)))
     return F.coalesce(converted, F.array().cast("array<string>"))
+
+
+def publication_year(text: Column, max_year: int) -> Column:
+    """The year written in a free-text date, NULL when in doubt (decision D47).
+
+    There is a year only if the text has a single plausible one. The same year twice
+    (``2007;2007``) is no doubt; ``between 1995 and 1999`` is, and so is ``200u``.
+    """
+    from pyspark.sql import functions as F
+
+    found = F.regexp_extract_all(text, F.lit(YEAR_PATTERN), F.lit(0)).cast("array<int>")
+    years = F.array_distinct(F.filter(found, lambda year: year.between(MIN_YEAR, max_year)))
+    return F.when(F.size(years) == 1, F.get(years, F.lit(0)))
 
 
 def parse_json(records: DataFrame, dump: str) -> DataFrame:
@@ -208,7 +236,9 @@ def write_table(table: DataFrame, path: str) -> int:
     return counts.get["rows"]
 
 
-def stage_records(spark: SparkSession, source: str, target: str, table: str) -> None:
+def stage_records(
+    spark: SparkSession, source: str, target: str, table: str, snapshot: date
+) -> None:
     """Build authors, works or editions from the Parquet records in ``source``."""
     from pyspark.sql import Observation
     from pyspark.sql import functions as F
@@ -220,8 +250,30 @@ def stage_records(spark: SparkSession, source: str, target: str, table: str) -> 
         F.count_if(F.col("r.key").isNull()).alias("unreadable"),
         F.count_if(F.col("r.key").isNotNull() & F.col("r._corrupt").isNotNull()).alias("partial"),
     )
-    rows = write_table(RECORD_TABLES[table](parsed.where("r.key IS NOT NULL")), target)
+    built = RECORD_TABLES[table](parsed.where("r.key IS NOT NULL"))
+    # The identifier is the first column. A few editions have a key of another form, such as
+    # /books/ia:woodturning00barr: no other table can refer to them.
+    identifier = F.col(built.columns[0])
+    unidentified = Observation()
+    built = built.observe(unidentified, F.count_if(identifier.isNull()).alias("rows"))
+    built = built.where(identifier.isNotNull())
+    years = Observation()
+    if table in PUBLICATION_COLUMNS:
+        text, year = PUBLICATION_COLUMNS[table]
+        # Books announced for the next year are already in the catalogue.
+        built = built.withColumn(year, publication_year(F.col(text), snapshot.year + 1)).observe(
+            years,
+            F.count(text).alias("dates"),
+            F.count(year).alias("years"),
+        )
+    rows = write_table(built, target)
     logger.info("%s: %d rows", table, rows)
+    if table in PUBLICATION_COLUMNS:
+        logger.info("%s: a year in %d of %d dates", table, years.get["years"], years.get["dates"])
+    if unidentified.get["rows"]:
+        logger.warning(
+            "%s: discarded %d records without an identifier", table, unidentified.get["rows"]
+        )
     if odd.get["unreadable"]:
         logger.warning("%s: discarded %d records, not JSON", table, odd.get["unreadable"])
     if odd.get["partial"]:
@@ -294,7 +346,8 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             spark = spark_session("openlibrary-staging", environ)
             target = f"{lake}/{prefix}"
             if table in RECORD_TABLES:
-                stage_records(spark, f"{lake}/{records_prefix(table, snapshot)}", target, table)
+                source = f"{lake}/{records_prefix(table, snapshot)}"
+                stage_records(spark, source, target, table, snapshot)
             else:
                 dump = EVENT_TABLES[table][0]
                 stage_events(spark, f"{lake}/{raw_key(dump, snapshot)}", target, table)

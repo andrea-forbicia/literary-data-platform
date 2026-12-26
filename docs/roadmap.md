@@ -78,8 +78,8 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
 - [x] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
 - [ ] 2.7 Open Library staging with PySpark:
   - [x] 2.7.0 Read the `.gz` files (not splittable: a single partition), repartition explicitly and convert to Parquet right away.
-  - [ ] 2.7.1 Extract and flatten the JSON of the dumps (last TSV column).
-  - [ ] 2.7.2 Normalise the publication dates (often free text) into a year.
+  - [x] 2.7.1 Extract and flatten the JSON of the dumps (last TSV column).
+  - [x] 2.7.2 Normalise the publication dates (often free text) into a year.
   - [ ] 2.7.3 Normalise language codes and ISBNs (10 and 13 digits).
   - [ ] 2.7.4 Deduplicate authors and editions.
   - [ ] 2.7.5 Apply the subset filter.

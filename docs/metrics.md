@@ -479,13 +479,54 @@ for every 128 MiB of compressed dump. Snapshot 2026-11-30.
 ## Open Library staging tables (step 2.7.1)
 
 `make openlibrary-staging`, same settings as the records. Checked on the stored files on
-2026-12-26: no row lost, identifiers all found, the ratings by star equal to the dump.
+2026-12-26: no row lost, the ratings by star equal to the dump.
 
 | Table | Rows | Discarded | Parquet | Files | Time |
 | --- | --- | --- | --- | --- | --- |
 | authors | 15,635,340 | 0 | 380,696,415 bytes | 8 | 22 s |
+| works | 42,129,289 | 0 | 2,138,531,021 bytes | 38 | 89 s |
+| editions | 57,378,709 | 0 | 4,196,588,391 bytes | 111 | 184 s |
 | ratings | 1,080,014 | 0 | 8,690,033 bytes | 1 | 2 s |
 | reading_log | 13,503,908 | 0 | 111,227,521 bytes | 1 | 17 s |
 
 - Authors without a name: 2,317. Birth date known for 13% of the authors, death date for 4%.
-- With the fields in columns the authors take 59% less space than as JSON text.
+- With the fields in columns the authors take 59% less space than as JSON text, works 55%,
+  editions 71% (fields that the project does not use are gone).
+- 7 editions had no identifier: their key has another form (`/books/ia:woodturning00barr`).
+  They have no work and no author. The job now discards and counts them.
+- Works without authors 5.6%, without subjects 51%. Editions without a work 3.0%, without
+  authors 12%, without languages 13%, without `isbn_13` 48%. An edition has at most 2 works.
+- `number_of_pages` goes from -113,889,180 to 2,147,483,647: to check in phase 3.
+- `publish_date` of the editions: present in 55,635,784 (97.0%), 109,306 different values. 83.2%
+  are a bare year. 99.76% have exactly one group of four digits, 0.22% none (`[n.d.]`,
+  `19uu`, `200u`), 0.02% more than one (`between 1995 and 1999`).
+
+## Publication years (step 2.7.2)
+
+Works and editions rebuilt on 2026-12-26 with the year (98 s and 212 s). Editions is now
+57,378,702 rows: only the 7 without an identifier are gone.
+
+| Table | Rows | With a date | With a year | Share of the dates |
+| --- | --- | --- | --- | --- |
+| works | 42,129,289 | 4,421,107 | 4,420,368 | 99.98% |
+| editions | 57,378,702 | 55,635,779 | 55,501,554 | 99.76% |
+
+- Editions: from 1450 to 2027, most of them after 1960. Dates without a year: `[n.d.]`
+  28,105, `19uu` 17,324, `200u` 7,958.
+- **1900 is partly a placeholder**: 165,385 editions, against 65,784 in 1899 and 61,988 in 1901.
+  The rule cannot see it. To check in phase 3 and to keep in mind in the analyses by year.
+- `first_publish_date` is in 10.5% of the works only, and practically stops in 2009: 4,675
+  works from 2010 on. For the year of a work the editions are the better source.
+
+## Languages and ISBNs before cleaning (step 2.7.3)
+
+Measured on 2026-12-26 on the staging editions.
+
+- Languages: 50,576,079 values, 477 different codes, all of three lowercase letters. English
+  is 64% of them; `und` (undetermined) 114,339.
+- ISBN-10: 19,731,871 values; 60,490 (0.31%) are not ten characters of the right kind, and
+  77,997 (0.40%) have a wrong check digit.
+- ISBN-13: 30,293,185 values; 5,318 (0.02%) are not thirteen digits, and 30,258 (0.10%) have a
+  wrong check digit.
+- Editions with both 12,298,356, only ISBN-10 6,686,567, only ISBN-13 17,513,264, none
+  20,880,515 (36%).

@@ -16,6 +16,7 @@ from literary_data_platform.transform.openlibrary_staging import (
     build_works,
     main,
     parse_json,
+    publication_year,
     table_prefix,
 )
 
@@ -84,6 +85,41 @@ def test_edition(spark):
     assert row.number_of_pages == 474
 
 
+@pytest.mark.parametrize(
+    ("text", "year"),
+    [
+        # Values found in the dump of 2026-11-30.
+        ("1997", 1997),
+        ("December 31, 1989", 1989),
+        ("1972-11-30", 1972),
+        ("1926/00/00", 1926),
+        ("11 Abril 2023", 2023),
+        ("[1984]", 1984),
+        ("1565?", 1565),
+        ("Min guo 60 [1971", 1971),
+        ("2005-01-01T00:00:00Z", 2005),
+        ("2007;2007", 2007),
+        ("2027", 2027),  # announced
+        ("between 1995 and 1999", None),
+        ("2006 (2008)", None),
+        ("200u", None),
+        ("19--?", None),
+        ("20130106", None),
+        ("[n.d.]", None),
+        ("2050", None),
+        ("1000", None),
+        ("9901", None),
+        (None, None),
+    ],
+)
+def test_publication_year(spark, text, year):
+    frame = spark.createDataFrame([(text,)], "text STRING")
+
+    (row,) = frame.select(publication_year(frame.text, 2027).alias("year")).collect()
+
+    assert row.year == year
+
+
 def test_nul_characters_are_removed(spark):
     row = build(spark, "works", build_works, "/works/OL1W", {"title": "Em\x00ma"})
 
@@ -126,10 +162,17 @@ def stage(s3, test_bucket, spark, spark_environ):
     def store_and_stage(snapshot: date, *tables: str, convert: bool = True) -> int:
         start = "\t3\t2026-01-01T00:00:00\t"
         works = [
-            "/type/work\t/works/OL1W" + start + '{"key": "/works/OL1W", "title": "Emma"}',
+            "/type/work\t/works/OL1W"
+            + start
+            + '{"key": "/works/OL1W", "title": "Emma", "first_publish_date": "1815"}',
             "/type/work\t/works/OL2W" + start + '{"key": "/works/OL2W", "title": "Cut',
-            "/type/work\t/works/OL3W" + start + '{"key": "/works/OL3W", "subjects": 1}',
+            "/type/work\t/works/OL3W"
+            + start
+            + '{"key": "/works/OL3W", "subjects": 1, "first_publish_date": "n.d."}',
         ]
+        works.append(
+            "/type/work\t/works/ia:emma" + start + '{"key": "/works/ia:emma", "title": "Emma"}'
+        )
         ratings = ["/works/OL1W\t\\N\t5\t2018-06-20", "/works/OL1W\t\\N\t?\t2018-06-20"]
         files = []
         for dump, lines in {"works": works, "ratings": ratings}.items():
@@ -159,8 +202,11 @@ def test_command_writes_the_tables_and_reports_bad_records(spark, test_bucket, s
     }
     ratings = spark.read.parquet(f"s3a://{test_bucket}/{table_prefix('ratings', snapshot)}")
     assert [row.rating for row in ratings.collect()] == [5]
+    assert {row.first_publish_year for row in works.collect()} == {1815, None}
     assert "works: 2 rows" in caplog.text
+    assert "works: a year in 1 of 2 dates" in caplog.text
     assert "works: discarded 1 records, not JSON" in caplog.text
+    assert "works: discarded 1 records without an identifier" in caplog.text
     assert "works: 1 records with a field of an unexpected type" in caplog.text
     assert "ratings: discarded 1 malformed rows" in caplog.text
 
