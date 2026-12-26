@@ -1363,3 +1363,31 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - No calendar dimension: PostgreSQL extracts year and month from a date, and the project has
     no holidays or fiscal years.
   - Subjects and publishers stay in the staging until a question needs them.
+
+## D52. Open Library in PostgreSQL: keys after COPY, reading log partitioned by year
+
+- **Status:** accepted (step 2.9, 2026-12-26)
+- **Context:** step 2.9 loads the nine curated tables (D51), about 61 million rows, against
+  the 700,000 of Gutenberg. The largest one is `reading_log`: 13.3 million events between
+  2017 and 2026, from 5,485 to 2.5 million a year.
+- **Decision:** the method of D24 and D25 (DDL in `.sql` files, `COPY`, one transaction), with
+  three changes for the volume: Parquet files are read one at a time and sent in batches of
+  CSV; keys and indexes are added after the rows; `reading_log` is partitioned by year
+  (`PARTITION BY RANGE (date)`), with one index on `work_id` for each partition.
+- **Alternatives considered:**
+  - *One `reading_log` table with indexes only.* Simpler, and enough at this size. Rejected to
+    learn and measure partitioning: the comparison on the same query decides whether the gain
+    is real, and is recorded in `docs/metrics.md`.
+- **Consequences:**
+  - A query with a filter on the date reads only the partitions of those years (partition
+    pruning). A query without it, such as the readers of one work, looks in all of them.
+  - The loader creates the partitions from 2017 to the year of the snapshot. There is no
+    default partition: a date outside these years stops the load.
+  - The facts have no primary key: the source does not identify the events.
+  - The columns `edition_id` of the facts have a foreign key but no index: it would only help
+    queries that start from an edition, or deletions, and there are none.
+  - The tables are dropped without CASCADE: a view or a table that depends on them stops the
+    load, instead of disappearing.
+  - The old tables are locked until the end of the load, which takes longer than for
+    Gutenberg. If the API must answer in the meantime, the new tables can be filled under
+    another name and swapped at the end.

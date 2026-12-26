@@ -1,4 +1,4 @@
-"""What the Spark jobs share: their command line, and reading and writing tables.
+"""What the jobs on the data lake share: their command line, and reading and writing tables.
 
 A table is a folder of Parquet files in the data lake. ``_SUCCESS`` is the last object that
 Spark writes, so a table that has it is complete (decision D45).
@@ -25,6 +25,19 @@ class MissingTableError(ObjectStorageError):
 def is_complete(client: BaseClient, bucket: str, prefix: str) -> bool:
     """Whether the table under ``prefix`` was written to the end."""
     return head_object(client, bucket, prefix + "_SUCCESS") is not None
+
+
+def table_files(client: BaseClient, bucket: str, prefix: str) -> list[str]:
+    """Keys of the Parquet files of the table under ``prefix``, in order.
+
+    Raises:
+        MissingTableError: the table is not there, or was not written to the end.
+    """
+    if not is_complete(client, bucket, prefix):
+        raise MissingTableError(f"table to build first: s3://{bucket}/{prefix}")
+    pages = client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
+    keys = [item["Key"] for page in pages for item in page.get("Contents", [])]
+    return sorted(key for key in keys if key.endswith(".parquet"))
 
 
 def read_tables(

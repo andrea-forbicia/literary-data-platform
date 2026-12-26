@@ -624,3 +624,31 @@ same number computed outside Spark before writing the job.
 - **46% of the ratings are of 2026** (489,619, against 82,869 in 2025). To look into before
   showing a trend of the ratings over time.
 - The work most often marked as read is *Atomic Habits*, 1,785 times.
+
+## Open Library in PostgreSQL (step 2.9)
+
+`make openlibrary-load` on 2026-12-26: nine tables, 60,884,170 rows, 171.2 s in one
+transaction, with `POSTGRES_MAINTENANCE_MEMORY=1GB`.
+
+| Part | Time |
+| --- | --- |
+| COPY | 39 s |
+| Primary keys, indexes and foreign keys | 129.0 s |
+| `ANALYZE` | 3.0 s |
+
+| Table | Rows | COPY | Table size | Indexes |
+| --- | --- | --- | --- | --- |
+| works | 5,292,175 | 2.9 s | 456 MB | 159 MB |
+| work_authors | 5,865,910 | 1.8 s | 336 MB | 327 MB |
+| authors | 2,315,979 | 0.9 s | 140 MB | 70 MB |
+| editions | 10,889,517 | 13.7 s | 1,335 MB | 541 MB |
+| edition_languages | 9,669,818 | 2.2 s | 409 MB | 291 MB |
+| edition_isbns | 7,149,586 | 2.1 s | 410 MB | 337 MB |
+| ratings | 1,067,745 | 0.4 s | 58 MB | 24 MB |
+| reading_log (10 partitions) | 13,341,065 | 10.4 s | 871 MB | 247 MB |
+| work_stats | 5,292,175 | 4.9 s | 351 MB | 159 MB |
+
+- The rows of every table are the ones written by Spark; no key was violated.
+- 4,363 MB of tables and 2,155 MB of indexes, against 796 MB of Parquet: eight times as much.
+  Parquet stores by column and compresses; PostgreSQL stores whole rows, to find and change
+  one of them quickly.

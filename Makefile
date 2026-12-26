@@ -4,7 +4,7 @@
 # Settings in .env are loaded by the Python entry points (python-dotenv), not by
 # Make: Make would keep quotes in values and let .env override the shell.
 
-.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest openlibrary-schema spark-shell test-spark openlibrary-records openlibrary-staging openlibrary-curated gutenberg-catalog gutenberg-texts gutenberg-manifest gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
+.PHONY: setup lint format test up down openlibrary-dumps openlibrary-manifest openlibrary-schema spark-shell test-spark openlibrary-records openlibrary-staging openlibrary-curated openlibrary-load gutenberg-catalog gutenberg-texts gutenberg-manifest gutenberg-staging gutenberg-load rag-chunks rag-embeddings rag-load rag-eval rag-ask
 
 ## Create .venv from uv.lock and install the git pre-commit hook.
 setup:
@@ -89,6 +89,11 @@ openlibrary-staging:
 ## skipped, unless FORCE=1: after a change in the staging rebuild them all.
 openlibrary-curated:
 	docker compose run --rm --build --service-ports spark python -m literary_data_platform.transform.openlibrary_curated $(TABLES) $(if $(FORCE),--force)
+
+## Load the curated tables of the latest Open Library snapshot into the PostgreSQL curated
+## schema, in one transaction (needs make up and openlibrary-curated).
+openlibrary-load:
+	uv run python -m literary_data_platform.transform.load_openlibrary
 
 ## Stage the latest raw Gutenberg catalogue and texts into $DATA_DIR/staging/gutenberg/<date>/ (Parquet).
 gutenberg-staging:

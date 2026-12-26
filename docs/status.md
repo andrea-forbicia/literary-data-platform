@@ -58,7 +58,8 @@ Update this file at the end of every session.
   - 2.7.4 Duplicates are listed in `author_duplicates` (40,469) and `edition_duplicates` (1,584,473), not deleted (D49). Works have duplicates too: for phase 3. The rule of the languages had made editions 2.5 times slower: measured and fixed (`docs/metrics.md`).
   - 2.7.5 `subset_works` (5,292,175 works) lists the works that go on to the curated layer, of the period or with readers (D50).
   - 2.8 Curated layer, nine tables: star schema (D51) in `transform/openlibrary_curated.py`, `make openlibrary-curated`. What the Spark jobs share is now in `transform/lake_tables.py`.
-- **Next step:** 2.9 (load into PostgreSQL), starting from whether to partition the reading log.
+  - 2.9 Load into PostgreSQL, in progress: `transform/load_openlibrary.py`, `make openlibrary-load`, schema `curated`, keys after COPY and `reading_log` partitioned by year (D52). On 2026-12-26: 60.9 million rows in 171 s, 129 of them for keys and indexes (`docs/metrics.md`). Add `POSTGRES_MAINTENANCE_MEMORY` to an existing `.env`.
+- **Next step:** 2.9, measure the partitioned reading log against a single table, then 2.10 (analytical queries).
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.
