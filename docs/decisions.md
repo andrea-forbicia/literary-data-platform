@@ -1391,3 +1391,8 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - The old tables are locked until the end of the load, which takes longer than for
     Gutenberg. If the API must answer in the meantime, the new tables can be filled under
     another name and swapped at the end.
+- **Update (2026-12-26), measured:** partitioning stays. Queries on one year or one month are
+  2.5 and 3.7 times faster than on a single table, and an index on the date of the single
+  table does not close the gap, because the rows are not stored in order of date. Queries
+  without a date are about the same. The times are all under half a second: at this size it is
+  a gain, not a need (`docs/metrics.md`).

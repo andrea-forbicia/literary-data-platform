@@ -652,3 +652,24 @@ transaction, with `POSTGRES_MAINTENANCE_MEMORY=1GB`.
 - 4,363 MB of tables and 2,155 MB of indexes, against 796 MB of Parquet: eight times as much.
   Parquet stores by column and compresses; PostgreSQL stores whole rows, to find and change
   one of them quickly.
+
+### Reading log: partitioned by year against a single table
+
+Measured on 2026-12-26 on the same 13,341,065 rows, loaded from the same files in the same
+order, both with an index on `work_id` and after `VACUUM (ANALYZE)`. Each query counts the
+events by shelf; median of 7 runs with the data already in memory, PostgreSQL with its default
+settings.
+
+| Query | Partitioned | Single table | Single table with an index on the date |
+| --- | --- | --- | --- |
+| one year (2025) | 84.2 ms, 151 MB | 206.4 ms, 865 MB | 210.5 ms, 865 MB (index not used) |
+| one month (March 2025) | 44.1 ms, 151 MB | 163.8 ms, 865 MB | 174.7 ms, 617 MB |
+| all the years | 384.3 ms, 865 MB | 352.9 ms, 865 MB | |
+| one work (OL17930368W, the one with most events) | 6.8 ms, 6.6 MB | 8.5 ms, 5.5 MB | |
+
+- With a filter on the date the partitioned table is 2.5 to 3.7 times faster.
+- The index on the date does not help. The rows are not stored in order of date, so those of
+  one month are spread over 617 MB of the 865: reading them through the index costs as much as
+  reading the whole table. A partition keeps the rows of a year together.
+- Without a filter on the date the two are close: 9% slower on all the years, and a difference
+  of 2 ms on one work.
