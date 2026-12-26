@@ -1218,6 +1218,18 @@ mapped in `docs/roadmap.md` (section "Old numbering").
     and divided into files. The gzip is read by one task, once.
   - The rows are divided by the hash of their key, not at random: the content of each file
     does not change if a task is repeated.
+- **Update (2026-12-26), from the code review of phase 2:**
+  - *Checks before a table counts as complete.* Spark writes `_SUCCESS` before the counts can be
+    compared. If more than 1% of the rows of a dump are discarded (the limit of D42), the dump
+    is empty or the stored rows are not the ones written, the job now removes `_SUCCESS` and
+    stops. Before, a dump with another structure gave an empty table marked as complete. A
+    field with another type is not a discarded row: it becomes NULL and is only reported.
+  - *`FORCE=1` interrupted halfway.* `_SUCCESS` is removed from all the tables asked for before
+    the first one is written, so the next run finishes the work instead of mixing old and new
+    tables. A missing input stops the run before anything is removed.
+  - *Two jobs on the same table at the same time are not prevented.* There is one writer, by
+    design; with `make` the second one probably fails only because port 4040 is taken. Airflow
+    (phase 4) must allow one run at a time for each DAG.
 
 ## D46. Open Library staging model: one row per entity, lists as array columns
 
