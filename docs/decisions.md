@@ -1396,3 +1396,25 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   table does not close the gap, because the rows are not stored in order of date. Queries
   without a date are about the same. The times are all under half a second: at this size it is
   a gain, not a need (`docs/metrics.md`).
+
+## D53. Suspected bulk import in ratings and reading log: left out of the analyses
+
+- **Status:** accepted (step 2.10, 2026-12-26)
+- **Context:** 46% of the ratings are of 2026. From May to September 2026 there are 420,639
+  ratings (39% of the total) all of 4 stars and with no edition, against a few dozen in most
+  other months; in July and August they reach about 12,000 a day, almost each one on a
+  different work. In the same months 423,377 rows of the reading log are 'Already Read' with
+  no edition. The source says nothing about the users, so an automatic import is our
+  hypothesis, not a fact.
+- **Decision:** the analytical queries leave them out with a filter written in the query:
+  rating 4, no edition, from 2026-05-01 to 2026-09-30; for the reading log, 'Already Read', no
+  edition, same dates. The tables keep every row.
+- **Alternatives considered:**
+  - *Keep them all.* Faithful to the source and simpler. Rejected: the counts of the works
+    from 1960 on would be up to twice as large, and the reader of the result would not know.
+- **Consequences:**
+  - Some real events are lost too; in the reading log more, because there is no rating to
+    confirm the pattern.
+  - `work_stats` still counts them: it is not used for these two questions.
+  - The rule is repeated in every query. Phase 3 (data checks) is the place to turn it into a
+    flag, and to notice the next jump in the counts.

@@ -673,3 +673,39 @@ settings.
   reading the whole table. A partition keeps the rows of a year together.
 - Without a filter on the date the two are close: 9% slower on all the years, and a difference
   of 2 ms on one work.
+
+## Analytical queries on Open Library (step 2.10)
+
+Measured on 2026-12-26 on the snapshot 2026-11-30, without the suspected bulk import (D53).
+
+`most_read_authors.sql`, 5.2 s:
+
+| Author | Readings | Works read |
+| --- | --- | --- |
+| Stephen King | 9,648 | 311 |
+| J. K. Rowling | 7,762 | 76 |
+| Rick Riordan | 6,017 | 78 |
+| Penny Jordan | 5,901 | 244 |
+| Agatha Christie | 4,990 | 277 |
+| Robert Lawrence Stine | 4,642 | 517 |
+| Terry Pratchett | 4,308 | 115 |
+| Carole Mortimer | 4,295 | 249 |
+| Charlotte Lamb | 4,250 | 157 |
+| Nora Roberts | 4,073 | 599 |
+
+`ratings_by_decade.sql`, 0.9 s; some of its 23 rows:
+
+| Decade | Rated works | Ratings | Average | Ratings with the bulk import |
+| --- | --- | --- | --- | --- |
+| 1810 | 292 | 1,350 | 4.16 | 1,353 |
+| 1900 | 1,961 | 5,522 | 4.06 | 5,535 |
+| 1950 | 4,591 | 15,331 | 4.04 | 15,384 |
+| 1970 | 15,102 | 34,681 | 3.97 | 76,333 |
+| 1990 | 43,827 | 97,226 | 3.98 | 183,630 |
+| 2010 | 76,140 | 155,958 | 4.01 | 231,779 |
+
+- The averages hardly change between decades (3.97-4.39), and the highest ones are where the
+  ratings are fewest (659 in 1820).
+- The fan-out trap, on Jane Austen (OL21594A): her works have 1,373 'Already Read' rows.
+  Joining the ratings to the same query counts 303,043, 221 times as many, because every
+  reading of a work is paired with every rating of it.
