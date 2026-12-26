@@ -456,3 +456,18 @@ to the one in the object metadata, the same number of columns on every row.
   2 stars 36,142, 1 star 35,091.
 - Reading log from 2017-10-27 to 2026-11-30: `Want to Read` 11,118,306, `Already Read`
   1,726,297, `Currently Reading` 655,018, `Stopped Reading` 4,287.
+
+## Open Library records in Parquet (step 2.7.0)
+
+`make openlibrary-records`, Spark 4.2.1 with `local[8]` and 8 GB, zstd compression, one file
+for every 128 MiB of compressed dump. Snapshot 2026-11-30.
+
+| Dump | Rows | Discarded | gzip | Parquet | Files | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| authors | 15,635,340 | 0 | 793,263,272 bytes | 923,500,613 bytes | 6 | 40 s |
+
+- Checked on 2026-12-26 on the stored files: same number of rows as the dump, every key
+  different, no missing revision or date, the first 3,000 records of the dump identical,
+  no unfinished upload.
+- The Parquet files of the authors are 16% larger than the gzip, with sizes within 0.2% of
+  each other. The gain here is not space: it is that six tasks can read them at once.
