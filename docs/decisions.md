@@ -1311,3 +1311,31 @@ mapped in `docs/roadmap.md` (section "Old numbering").
   - An edition with several ISBNs is compared only by the smallest, so the groups do not
     overlap and one pass is enough.
   - The tables must be rebuilt after `authors` or `editions`.
+
+## D50. Subset for the curated layer: works of the period, or with readers
+
+- **Status:** accepted (step 2.7.5, 2026-12-26); it refines D1
+- **Context:** D1 chose English fiction of about 1800-1930. Measured on the whole snapshot:
+
+  | Filter | Works | Editions | Ratings |
+  | --- | --- | --- | --- |
+  | everything | 42,129,289 | 55,672,000 | 1,067,745 |
+  | English, 1800-1930, fiction | 39,109 | 632,554 | 22,903 |
+  | English, 1800-1930 | 2,032,857 | 3,816,798 | 31,694 |
+  | in the ratings or in the reading log | 3,388,084 | 8,111,499 | 1,067,745 |
+  | one of the last two | 5,292,175 | 10,889,517 | 1,067,745 |
+
+- **Decision:** the works with an English edition whose first year is in 1800-1930, or that
+  appear in the ratings or in the reading log. No filter by genre. The table `subset_works`
+  lists them and says which of the two conditions they meet; the staging stays complete.
+- **Alternatives considered:**
+  - *Only the period.* Smaller and closer to D1. Rejected: it keeps 3% of the ratings, too few
+    for the analyses by decade, and loses *Persuasion*, one of the RAG books, because an
+    edition with a wrong date makes it a work of 1789.
+  - *The genre too, as in D1.* Rejected: 51% of the works have no subject, so most of the
+    losses would be invisible.
+- **Consequences:**
+  - About an eighth of the works and a fifth of the editions.
+  - The first year of a work depends on its worst-dated edition.
+  - Editions without a work (3%) are never in the subset.
+  - The filter of phase 3 for the linking can use `in_period`.

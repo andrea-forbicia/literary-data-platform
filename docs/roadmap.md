@@ -76,13 +76,13 @@ Result: the Open Library dumps reach the data lake, Spark turns them into clean 
   - [x] 2.5.3 Corrupted or incomplete file.
   - [x] 2.5.4 Schema changed.
 - [x] 2.6 Define the three layers: `raw` (data as it arrives), `staging` (clean and typed), `curated` (ready for analysis).
-- [ ] 2.7 Open Library staging with PySpark:
+- [x] 2.7 Open Library staging with PySpark:
   - [x] 2.7.0 Read the `.gz` files (not splittable: a single partition), repartition explicitly and convert to Parquet right away.
   - [x] 2.7.1 Extract and flatten the JSON of the dumps (last TSV column).
   - [x] 2.7.2 Normalise the publication dates (often free text) into a year.
   - [x] 2.7.3 Normalise language codes and ISBNs (10 and 13 digits).
   - [x] 2.7.4 Deduplicate authors and editions.
-  - [ ] 2.7.5 Apply the subset filter.
+  - [x] 2.7.5 Apply the subset filter.
 - [ ] 2.8 Curated layer, for example: authors, works, editions, aggregated ratings, reading activity. Output in Parquet. The link with Gutenberg comes in phase 3.
 - [ ] 2.9 Load the curated layer into PostgreSQL with indexed or partitioned tables.
 - [ ] 2.10 Write sample analytical queries (for example most read authors, ratings by decade of publication).

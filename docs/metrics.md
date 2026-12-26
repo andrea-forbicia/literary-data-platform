@@ -565,3 +565,35 @@ After `make openlibrary-staging TABLES="author_duplicates edition_duplicates"` (
   canonical record, 54% the same work, so **works are duplicated too** (phase 3, 3.1.4). Of
   the 124 pairs of authors with both death dates, 69 have different ones, among them typing
   mistakes (1984 and 1994) and notes (`[from old catalog]`).
+
+## A slow Spark expression (step 2.7.3)
+
+With languages and ISBNs, editions went from 212 to 529 s. Cleaning each ISBN once gave
+479 s, so the cause was elsewhere. Timed one part at a time on 2026-12-26, on 4 of the 95
+files of the records, without writing (`noop`):
+
+| Part | Time | Over the JSON alone |
+| --- | --- | --- |
+| JSON only | 4.5 s | |
+| languages, old rule | 17.0 s | 12.5 s |
+| languages, new rule | 4.8 s | 0.3 s |
+| ISBN | 7.3 s | 2.8 s |
+
+- The old rule replaced one code at a time in a loop, `code = when(code == old, new)
+  .otherwise(code)`: `code` appears twice, so the expression doubled at every step.
+- On 95 files 12.5 s become about 300, which explains the slowdown (267 s).
+
+## Subset for the curated layer (step 2.7.5)
+
+`make openlibrary-staging TABLES="subset_works"` on 2026-12-26: 5,292,175 works in 40 s, the
+same number computed outside Spark before writing the job.
+
+| Works | In the period | Not in the period |
+| --- | --- | --- |
+| with readers | 128,766 | 3,259,318 |
+| without readers | 1,904,091 | not in the subset |
+
+- 54,829 works have no year (all of them have readers).
+- What the curated layer will hold: 10,889,517 editions, 2,325,766 authors and 5,868,528
+  work-author pairs. 171,765 works have no author; 45 of the authors do not exist in the
+  dump of the authors; 3 editions have two works.

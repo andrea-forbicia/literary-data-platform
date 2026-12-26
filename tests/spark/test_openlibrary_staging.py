@@ -22,6 +22,7 @@ from literary_data_platform.transform.openlibrary_staging import (
     main,
     parse_json,
     publication_year,
+    select_works,
     table_prefix,
 )
 
@@ -129,21 +130,15 @@ def test_isbn_13(spark, value, expected):
 
 
 @pytest.mark.parametrize(
-    ("key", "code"),
-    [
-        ("/languages/ita", "ita"),
-        ("/languages/cmn", "chi"),
-        ("/languages/esp", "epo"),
-        ("/languages/und", None),
-        (None, None),
-    ],
+    ("value", "expected"),
+    [("ita", "ita"), ("cmn", "chi"), ("esp", "epo"), ("und", None), (None, None)],
 )
-def test_language_code(spark, key, code):
-    frame = spark.createDataFrame([(key,)], "key STRING")
+def test_language_code(spark, value, expected):
+    frame = spark.createDataFrame([(value,)], "value STRING")
 
-    (row,) = frame.select(language_code(frame.key).alias("code")).collect()
+    (row,) = frame.select(language_code(frame.value).alias("code")).collect()
 
-    assert row.code == code
+    assert row.code == expected
 
 
 @pytest.mark.parametrize(
@@ -256,6 +251,49 @@ def test_author_duplicates_need_the_same_name_and_birth_year(spark):
     rows = find_author_duplicates(authors, date(2026, 11, 30)).collect()
 
     assert [tuple(row) for row in rows] == [("OL2A", "OL1A")]
+
+
+def test_subset_has_the_works_of_the_period_and_the_ones_with_readers(spark):
+    works = spark.createDataFrame(
+        [
+            ("OL1W", None),  # English, 1815
+            ("OL2W", None),  # French, 1862
+            ("OL3W", None),  # English, 1995
+            ("OL4W", None),  # English, 1995, with a rating
+            ("OL5W", 1789),  # an older year on the work, in the reading log
+            ("OL6W", 1900),  # no editions
+            ("OL7W", 1850),  # English, no year on the edition
+            ("OL8W", None),  # English, reprinted after the period
+        ],
+        "work_id STRING, first_publish_year INT",
+    )
+    editions = spark.createDataFrame(
+        [
+            (["OL1W"], ["eng"], 1815),
+            (["OL2W"], ["fre"], 1862),
+            (["OL3W"], ["eng"], 1995),
+            (["OL4W"], ["eng"], 1995),
+            (["OL5W"], ["eng"], 1818),
+            (["OL7W"], ["eng"], None),
+            (["OL8W"], ["eng"], 2001),
+            (["OL8W"], ["eng", "fre"], 1930),
+            ([], ["eng"], 1900),
+        ],
+        "work_ids ARRAY<STRING>, languages ARRAY<STRING>, publish_year INT",
+    )
+    # OL99W is not a work any more.
+    ratings = spark.createDataFrame([("OL4W",), ("OL4W",), ("OL99W",)], "work_id STRING")
+    reading_log = spark.createDataFrame([("OL5W",), ("OL4W",)], "work_id STRING")
+
+    subset = select_works(works, editions, ratings, reading_log, date(2026, 11, 30))
+
+    assert sorted(tuple(row) for row in subset.collect()) == [
+        ("OL1W", 1815, True, False),
+        ("OL4W", 1995, False, True),
+        ("OL5W", 1789, False, True),
+        ("OL7W", 1850, True, False),
+        ("OL8W", 1930, True, False),
+    ]
 
 
 # On the object storage

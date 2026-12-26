@@ -14,10 +14,12 @@ dumps of ratings and reading log, and writes one table per entity::
 - ``reading_log``: work_id, edition_id, shelf, date
 - ``author_duplicates``: author_id, canonical_id
 - ``edition_duplicates``: edition_id, canonical_id
+- ``subset_works``: work_id, first_year, in_period, has_readers
 
-The last two are built from ``authors`` and ``editions``. They list the records that describe
-the same person or book as an older record, ``canonical_id`` (decision D49): nothing is
-deleted from the other tables. They must be rebuilt after the table they come from.
+The last three are built from the others and must be rebuilt after them. The duplicates are
+the records that describe the same person or book as an older one, ``canonical_id``
+(decision D49). ``subset_works`` lists the works that go on to the curated layer (decision
+D50). Nothing is deleted from the other tables.
 
 The first three also keep ``revision`` and ``last_modified``. Fields with several values are
 array columns (decision D46): one row per entity here, bridge tables in the curated layer. A
@@ -67,6 +69,7 @@ TABLES = (
     "reading_log",
     "author_duplicates",
     "edition_duplicates",
+    "subset_works",
 )
 
 # The JSON fields to read, for each dump. The schema is written here and not inferred:
@@ -104,6 +107,10 @@ MIN_YEAR = 1450
 
 # Authors can be older than printing. Years of three digits are not looked for.
 MIN_BIRTH_YEAR = 1000
+
+# The works of the subset by language and period (decisions D1 and D50).
+SUBSET_LANGUAGE = "eng"
+SUBSET_YEARS = (1800, 1930)
 
 
 # Codes that are not in the MARC list used by Open Library, with the one to use. cmn and yue
@@ -148,14 +155,25 @@ def _array(values: Column, convert) -> Column:
     return F.coalesce(converted, F.array().cast("array<string>"))
 
 
-def language_code(key: Column) -> Column:
-    """The MARC code in a key such as ``/languages/eng``; NULL if it is missing or unknown."""
+def language_text(key: Column) -> Column:
+    """The code in a key such as ``/languages/eng``, as it is written."""
     from pyspark.sql import functions as F
 
-    code = _text(F.regexp_replace(key, "^/languages/", ""))
+    return _text(F.regexp_replace(key, "^/languages/", ""))
+
+
+def language_code(code: Column) -> Column:
+    """The MARC code to use instead of ``code``; NULL if the language is unknown.
+
+    One flat chain of conditions. Nesting them (``code = when(...).otherwise(code)`` in a
+    loop) would double the expression at every step, because it contains ``code`` twice.
+    """
+    from pyspark.sql import functions as F
+
+    chain = F.when(code == UNKNOWN_LANGUAGE, None)
     for old, new in LANGUAGE_REPLACEMENTS.items():
-        code = F.when(code == old, new).otherwise(code)
-    return F.nullif(code, F.lit(UNKNOWN_LANGUAGE))
+        chain = chain.when(code == old, new)
+    return chain.otherwise(code)
 
 
 def isbn_characters(value: Column) -> Column:
@@ -273,7 +291,8 @@ def build_editions(parsed: DataFrame) -> DataFrame:
 
     works = _array(F.col("r.works"), lambda item: _identifier(item["key"], "W"))
     authors = _array(F.col("r.authors"), lambda item: _identifier(item["key"], "A"))
-    languages = _array(F.col("r.languages"), lambda item: language_code(item["key"]))
+    codes = F.transform("r.languages", lambda item: language_text(item["key"]))
+    languages = _array(codes, language_code)
     # Both lists together: some values are in the wrong one. NULL marks an ISBN not valid.
     no_isbn = F.array().cast("array<string>")
     values = F.concat(F.coalesce("r.isbn_13", no_isbn), F.coalesce("r.isbn_10", no_isbn))
@@ -369,14 +388,63 @@ def find_edition_duplicates(editions: DataFrame, snapshot: date) -> DataFrame:
     )
 
 
+def select_works(
+    works: DataFrame,
+    editions: DataFrame,
+    ratings: DataFrame,
+    reading_log: DataFrame,
+    snapshot: date,
+) -> DataFrame:
+    """The works of the subset: of the chosen period, or with readers (decision D50).
+
+    ``in_period``: the work has an edition in ``SUBSET_LANGUAGE`` and its first year, the
+    earliest among its own and the ones of its editions, is in ``SUBSET_YEARS``.
+    ``has_readers``: it is in the ratings or in the reading log.
+    """
+    from pyspark.sql import functions as F
+
+    by_work = (
+        editions.select(
+            F.explode("work_ids").alias("work_id"),
+            "publish_year",
+            F.array_contains("languages", SUBSET_LANGUAGE).alias("in_language"),
+        )
+        .groupBy("work_id")
+        .agg(
+            F.min("publish_year").alias("first_edition_year"),
+            F.bool_or("in_language").alias("in_language"),
+        )
+    )
+    readers = ratings.select("work_id").union(reading_log.select("work_id")).distinct()
+    readers = readers.withColumn("has_readers", F.lit(True))
+    first_year = F.least("first_publish_year", "first_edition_year")  # ignores the NULLs
+    in_period = F.col("in_language") & first_year.between(*SUBSET_YEARS)
+    return (
+        # From works, so that a rating of a work that does not exist any more adds nothing.
+        works.select("work_id", "first_publish_year")
+        .join(by_work, "work_id", "left")
+        .join(readers, "work_id", "left")
+        .select(
+            "work_id",
+            first_year.alias("first_year"),
+            # NULL without editions, without a year or without readers: it means no.
+            F.coalesce(in_period, F.lit(False)).alias("in_period"),
+            F.coalesce("has_readers", F.lit(False)).alias("has_readers"),
+        )
+        .where("in_period OR has_readers")
+    )
+
+
 RECORD_TABLES = {"authors": build_authors, "works": build_works, "editions": build_editions}
 EVENT_TABLES = {
     "ratings": ("ratings", "rating", "int"),
     "reading_log": ("reading-log", "shelf", "string"),
 }
-DUPLICATE_TABLES = {
-    "author_duplicates": ("authors", find_author_duplicates),
-    "edition_duplicates": ("editions", find_edition_duplicates),
+# Tables built from other staging tables: the ones they need, and the function.
+DERIVED_TABLES = {
+    "author_duplicates": (("authors",), find_author_duplicates),
+    "edition_duplicates": (("editions",), find_edition_duplicates),
+    "subset_works": (("works", "editions", "ratings", "reading_log"), select_works),
 }
 
 
@@ -500,16 +568,21 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             started = time.monotonic()
             spark = spark_session("openlibrary-staging", environ)
             target = f"{lake}/{prefix}"
-            if table in DUPLICATE_TABLES:
-                name, find = DUPLICATE_TABLES[table]
-                source = table_prefix(name, snapshot)
-                if not is_complete(client, storage.bucket, source):
+            if table in DERIVED_TABLES:
+                needed, derive = DERIVED_TABLES[table]
+                sources = {name: table_prefix(name, snapshot) for name in needed}
+                missing = [
+                    name
+                    for name, source in sources.items()
+                    if not is_complete(client, storage.bucket, source)
+                ]
+                if missing:
                     raise IncompleteSnapshotError(
-                        f"no staging table {name} for {snapshot}: "
-                        f'run make openlibrary-staging TABLES="{name} {table}"'
+                        f"no staging table {', '.join(missing)} for {snapshot}: run "
+                        f'make openlibrary-staging TABLES="{" ".join(missing)} {table}"'
                     )
-                rows = write_table(find(spark.read.parquet(f"{lake}/{source}"), snapshot), target)
-                logger.info("%s: %d rows", table, rows)
+                frames = [spark.read.parquet(f"{lake}/{source}") for source in sources.values()]
+                logger.info("%s: %d rows", table, write_table(derive(*frames, snapshot), target))
             elif table in RECORD_TABLES:
                 source = f"{lake}/{records_prefix(table, snapshot)}"
                 stage_records(spark, source, target, table, snapshot)

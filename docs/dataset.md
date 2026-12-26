@@ -64,6 +64,6 @@ The numbers are indicative (2026 snapshot): measure the real values and record t
 
 **Subset strategy**
 1. Phase 1: only Gutenberg, the catalogue and about 20 texts.
-2. Phase 2: Open Library authors and works, filtered by language or genre.
+2. Phase 2: Open Library works with an English edition and first published in 1800-1930, or with readers (D50). No filter by genre: half of the works have no subject.
 3. Then: editions, ratings and reading log, and a few hundred Gutenberg books.
 4. Finally: a larger volume through backfills, only if the PC can handle it (see the resource budget in `CLAUDE.md`).

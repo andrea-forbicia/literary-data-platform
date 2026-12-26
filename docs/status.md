@@ -55,8 +55,9 @@ Update this file at the end of every session.
   - 2.7.1 Staging tables: `transform/openlibrary_staging.py`, `make openlibrary-staging`: one table per entity, lists as array columns (D46).
   - 2.7.2 `publish_year` and `first_publish_year`, NULL when in doubt (D47): a year in 99.76% of the dates of the editions. The year 1900 is partly a placeholder; `first_publish_date` is in 10.5% of the works only.
   - 2.7.3 Every valid ISBN as ISBN-13 in one column (D48), language codes of the MARC list.
-  - 2.7.4 Duplicates are listed in `author_duplicates` (40,469) and `edition_duplicates` (1,584,473), not deleted (D49). Works have duplicates too: for phase 3. Open: since 2.7.3 editions takes 479-529 s instead of 212, cause to measure.
-- **Next step:** find why editions became slow, then 2.7.5 (subset filter).
+  - 2.7.4 Duplicates are listed in `author_duplicates` (40,469) and `edition_duplicates` (1,584,473), not deleted (D49). Works have duplicates too: for phase 3. The rule of the languages had made editions 2.5 times slower: measured and fixed (`docs/metrics.md`).
+  - 2.7.5 `subset_works` (5,292,175 works) lists the works that go on to the curated layer, of the period or with readers (D50).
+- **Next step:** 2.8 (curated layer), starting from the data model.
 - **Phase 0 quiz:** complete. On 2026-11-17 the Docker item was ticked, on 2026-11-27 the other three (CI, branches and PRs, sources). To practise: the first answers were keywords and became complete only with follow-up questions. An interview needs the whole answer, with a concrete example:
   - Branches and PRs: also mention the PR description as documentation; example of reverting PR #8 (squash merge: `git revert <commit>`; with a merge commit `-m 1` is needed).
   - Sources: say what each one brings (Open Library: catalogue and dirty data; Gutenberg: texts for the RAG) and define precision and recall on the concrete case: precision = correct share of the matched pairs, recall = share found among the Gutenberg books that really have a work in Open Library.
