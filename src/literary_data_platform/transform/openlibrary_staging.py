@@ -54,6 +54,7 @@ from literary_data_platform.transform.lake_tables import (
     is_complete,
     parse_arguments,
     read_tables,
+    start_build,
     write_table,
 )
 from literary_data_platform.transform.openlibrary_records import SOURCE, records_prefix
@@ -547,18 +548,19 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
                     f'run make openlibrary-records DUMPS="{table}"'
                 )
         lake = lake_url(environ)
-        for table in args.names:
-            prefix = table_prefix(table, snapshot)
-            if is_complete(client, storage.bucket, prefix) and not args.force:
-                logger.info("Skipping %s: %s/%s is already complete", table, lake, prefix)
-                continue
+        prefixes = {table: table_prefix(table, snapshot) for table in args.names}
+        inputs = {
+            table: [table_prefix(name, snapshot) for name in needed]
+            for table, (needed, _) in DERIVED_TABLES.items()
+        }
+        for table in start_build(client, storage.bucket, prefixes, inputs, args.force):
+            prefix = prefixes[table]
             started = time.monotonic()
             spark = spark_session("openlibrary-staging", environ)
             target = f"{lake}/{prefix}"
             if table in DERIVED_TABLES:
-                needed, derive = DERIVED_TABLES[table]
-                prefixes = [table_prefix(name, snapshot) for name in needed]
-                frames = read_tables(spark, client, storage.bucket, prefixes)
+                derive = DERIVED_TABLES[table][1]
+                frames = read_tables(spark, client, storage.bucket, inputs[table])
                 logger.info("%s: %d rows", table, write_table(derive(*frames, snapshot), target))
             else:
                 with checked_table(client, storage.bucket, prefix):

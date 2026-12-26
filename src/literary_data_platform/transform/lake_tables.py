@@ -7,7 +7,8 @@ Spark writes, so a table that has it is complete (decision D45).
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterator, Sequence
+import logging
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import date
 from typing import TYPE_CHECKING
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from botocore.client import BaseClient
     from pyspark.sql import DataFrame, SparkSession
 
+
+logger = logging.getLogger(__name__)
 
 # Largest share of the rows of a dump that a job may discard. The dumps always have a few odd
 # rows; more than this means that their structure has changed (the same limit as D42).
@@ -71,6 +74,58 @@ def check_discarded(table: str, discarded: int, rows: int) -> None:
         )
 
 
+def require_complete(client: BaseClient, bucket: str, prefixes: Sequence[str]) -> None:
+    """Stop if a table that a job reads is not complete.
+
+    Raises:
+        MissingTableError: some of ``prefixes`` are not complete. All of them are named.
+    """
+    missing = [prefix for prefix in prefixes if not is_complete(client, bucket, prefix)]
+    if missing:
+        raise MissingTableError(f"tables to build first in s3://{bucket}: {', '.join(missing)}")
+
+
+def start_build(
+    client: BaseClient,
+    bucket: str,
+    tables: Mapping[str, str],
+    inputs: Mapping[str, Sequence[str]],
+    force: bool,
+) -> list[str]:
+    """Choose the tables to write, and mark all of them as not complete before the first one.
+
+    A run with ``force`` that stops halfway leaves some new tables and some old ones. The old
+    ones have lost their ``_SUCCESS``, so the next run, with or without ``force``, writes them
+    too instead of mixing the two versions.
+
+    Args:
+        client: S3 client.
+        bucket: bucket of the data lake.
+        tables: prefix of each table asked for, in the order they are built.
+        inputs: prefixes of the tables that each of them reads.
+        force: write also the tables that are already complete.
+
+    Returns:
+        The names of the tables to write.
+
+    Raises:
+        MissingTableError: a table to read is not complete and is not built by this run.
+            Nothing has been changed yet.
+    """
+    chosen = []
+    for name, prefix in tables.items():
+        if is_complete(client, bucket, prefix) and not force:
+            logger.info("Skipping %s: s3://%s/%s is already complete", name, bucket, prefix)
+        else:
+            chosen.append(name)
+    built_here = {tables[name] for name in chosen}
+    needed = dict.fromkeys(prefix for name in chosen for prefix in inputs.get(name, ()))
+    require_complete(client, bucket, [prefix for prefix in needed if prefix not in built_here])
+    for name in chosen:
+        mark_incomplete(client, bucket, tables[name])
+    return chosen
+
+
 def table_files(client: BaseClient, bucket: str, prefix: str) -> list[str]:
     """Keys of the Parquet files of the table under ``prefix``, in order.
 
@@ -92,9 +147,7 @@ def read_tables(
     Raises:
         MissingTableError: some of them are not complete. All of them are named.
     """
-    missing = [prefix for prefix in prefixes if not is_complete(client, bucket, prefix)]
-    if missing:
-        raise MissingTableError(f"tables to build first in s3://{bucket}: {', '.join(missing)}")
+    require_complete(client, bucket, prefixes)
     return [spark.read.parquet(f"s3a://{bucket}/{prefix}") for prefix in prefixes]
 
 
@@ -119,7 +172,11 @@ def parse_arguments(
     names: Sequence[str],
     default: Sequence[str] | None = None,
 ) -> argparse.Namespace:
-    """Arguments of a job: ``names`` to build, ``date`` of the snapshot and ``force``."""
+    """Arguments of a job: ``names`` to build, ``date`` of the snapshot and ``force``.
+
+    The names come back in the order of ``names``, whatever the order on the command line: a
+    table must be built before the ones that read it.
+    """
     default = default or names
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument(
@@ -140,5 +197,6 @@ def parse_arguments(
     args = parser.parse_args(argv)
     if unknown := [name for name in args.names if name not in names]:
         parser.error(f"unknown: {', '.join(unknown)} (choose from {', '.join(names)})")
-    args.names = args.names or list(default)
+    asked = args.names or default
+    args.names = [name for name in names if name in asked]
     return args

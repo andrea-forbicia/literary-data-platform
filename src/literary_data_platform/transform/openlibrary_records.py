@@ -39,8 +39,8 @@ from literary_data_platform.transform.lake_tables import (
     RejectedTableError,
     check_discarded,
     checked_table,
-    is_complete,
     parse_arguments,
+    start_build,
 )
 from literary_data_platform.transform.spark_session import lake_url, spark_session
 
@@ -171,11 +171,9 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         manifest = read_manifest(client, storage.bucket, SOURCE, snapshot)
         sizes = {file["name"]: file["size_bytes"] for file in manifest["files"]}
         lake = lake_url(environ)
-        for dump in args.names:
-            prefix = records_prefix(dump, snapshot)
-            if is_complete(client, storage.bucket, prefix) and not args.force:
-                logger.info("Skipping %s: %s/%s is already complete", dump, lake, prefix)
-                continue
+        prefixes = {dump: records_prefix(dump, snapshot) for dump in args.names}
+        for dump in start_build(client, storage.bucket, prefixes, {}, args.force):
+            prefix = prefixes[dump]
             with checked_table(client, storage.bucket, prefix):
                 convert_dump(
                     spark_session("openlibrary-records", environ),

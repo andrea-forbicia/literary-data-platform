@@ -52,9 +52,9 @@ from literary_data_platform.object_storage import STORAGE_ERRORS, s3_client, s3_
 from literary_data_platform.raw_layer import latest_snapshot
 from literary_data_platform.transform import openlibrary_staging as staging
 from literary_data_platform.transform.lake_tables import (
-    is_complete,
     parse_arguments,
     read_tables,
+    start_build,
     write_table,
 )
 from literary_data_platform.transform.openlibrary_records import SOURCE
@@ -260,17 +260,17 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         client = s3_client(storage)
         snapshot = args.date or latest_snapshot(client, storage.bucket, SOURCE)
         lake = lake_url(environ)
-        for table in args.names:
-            prefix = curated_prefix(table, snapshot)
-            if is_complete(client, storage.bucket, prefix) and not args.force:
-                logger.info("Skipping %s: %s/%s is already complete", table, lake, prefix)
-                continue
+        prefixes = {table: curated_prefix(table, snapshot) for table in args.names}
+        inputs = {
+            table: [_prefix(name, snapshot) for name in needed]
+            for table, (needed, _) in TABLES.items()
+        }
+        for table in start_build(client, storage.bucket, prefixes, inputs, args.force):
             started = time.monotonic()
             spark = spark_session("openlibrary-curated", environ)
-            needed, build = TABLES[table]
-            prefixes = [_prefix(name, snapshot) for name in needed]
-            frames = read_tables(spark, client, storage.bucket, prefixes)
-            rows = write_table(build(*frames, snapshot), f"{lake}/{prefix}")
+            build = TABLES[table][1]
+            frames = read_tables(spark, client, storage.bucket, inputs[table])
+            rows = write_table(build(*frames, snapshot), f"{lake}/{prefixes[table]}")
             logger.info("%s: %d rows (%.0f s)", table, rows, time.monotonic() - started)
     except (SettingError, *STORAGE_ERRORS) as exc:
         logger.error("Curated tables not built: %s", exc)
