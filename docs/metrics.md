@@ -747,3 +747,7 @@ Staging (`make openlibrary-staging FORCE=1`), 8m20s from the first table to the 
 Curated (`make openlibrary-curated FORCE=1`): the nine tables in 133 s (139 s before), 796 MB. Same
 rows as before in every table; identifiers unique, no reference without its dimension, totals of
 `work_stats` equal to the rows of the facts.
+
+PostgreSQL (`make openlibrary-load`), on tables already full: 164.5 s (171.2 s the first time), of
+which 125.5 for keys and indexes. Same rows in every table. No title, subtitle or name has spaces
+at the ends any more, and the two analytical queries give the same results as before.
